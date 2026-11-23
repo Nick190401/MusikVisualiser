@@ -526,4 +526,79 @@ export const BUILT_IN_PRESETS: readonly PresetDefinition[] = [
       ],
     },
   },
+  {
+    name: 'Nordlicht',
+    scene: {
+      background: { mode: 'aurora', shaderColor1: '#34d399', shaderColor2: '#020617', shaderGlow: 0.8, shaderSpeed: 0.8, shaderReact: 0.8 },
+      effects: { bloom: 0.7, vignette: 0.45, grain: 0.15 },
+      layers: [
+        {
+          type: 'waveform',
+          params: { style: 'mirror', window: 40, amplitude: 1.3, height: 16, color1: '#a7f3d0', color2: '#67e8f9', opacity: 0.85, y: -30 },
+        },
+        { type: 'particles', params: { count: 220, size: 1.5, sizeVariance: 0.6, colorMode: 'solid', color1: '#ecfeff', opacity: 0.5 } },
+      ],
+    },
+  },
+  {
+    name: 'Nebel-Mandala',
+    scene: {
+      background: { mode: 'nebula', shaderGlow: 0.6, shaderSpeed: 0.6 },
+      effects: { segments: 6, symmetrySpin: 8, trails: 0.4, bloom: 0.7, vignette: 0.5, hueDrift: 6 },
+      layers: [
+        {
+          type: 'radial',
+          params: { style: 'line', bands: 120, radius: 14, length: 14, lineWidth: 2, color1: '#f0abfc', color2: '#67e8f9', opacity: 0.85 },
+        },
+        {
+          type: 'geometry',
+          params: { shape: 'flower', inner: 0.35, count: 8, size: 4, spread: 26, lineWidth: 2, spin: 20, color1: '#fde68a', color2: '#f472b6', x: 5, y: 3 },
+        },
+      ],
+    },
+  },
+  {
+    name: 'Plasma-Puls',
+    scene: {
+      background: { mode: 'plasma', shaderColor1: '#db2777', shaderColor2: '#0a0310', shaderGlow: 0.5, shaderDetail: 1.6, shaderReact: 1 },
+      effects: { bloom: 0.8, vignette: 0.5, beatZoom: 0.5, beatSplit: 0.4 },
+      layers: [
+        {
+          type: 'rings',
+          params: { shape: 'circle', startRadius: 8, growth: 55, lifetime: 1.6, lineWidth: 3, colorMode: 'solid', color1: '#fdf2f8', opacity: 0.8 },
+        },
+        {
+          type: 'radial',
+          params: { style: 'filled', bands: 96, radius: 10, length: 12, color1: '#f9a8d4', color2: '#c4b5fd', opacity: 0.8 },
+        },
+      ],
+    },
+  },
+  {
+    name: 'Röhren-TV',
+    scene: {
+      background: { mode: 'radial', color1: '#0d1a14', color2: '#020403' },
+      effects: { bloom: 0.9, bloomRadius: 16, vignette: 0.6, scanlines: 0.6, curvature: 0.5, chroma: 0.35, grain: 0.2, saturation: 1.15 },
+      layers: [
+        {
+          type: 'bars',
+          params: { bands: 40, width: 76, height: 50, gap: 0.25, roundness: 0, colorAxis: 'vertical', color1: '#4ade80', color2: '#facc15', y: 6 },
+        },
+        { type: 'text', params: { size: 4, y: -38 } },
+      ],
+    },
+  },
+  {
+    name: 'Pixel-Pegel',
+    scene: {
+      background: { mode: 'waves', shaderColor1: '#0ea5e9', shaderColor2: '#020b14', shaderGlow: 0.45, shaderDetail: 2 },
+      effects: { bloom: 0.4, vignette: 0.3, pixelate: 6, posterize: 5, saturation: 1.2 },
+      layers: [
+        {
+          type: 'bars',
+          params: { bands: 24, width: 80, height: 55, gap: 0.2, roundness: 0, colorAxis: 'vertical', color1: '#22d3ee', color2: '#f472b6', y: 8 },
+        },
+      ],
+    },
+  },
 ];

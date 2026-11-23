@@ -24,7 +24,7 @@ export class Transport {
   private readonly duration = h('span', { class: 'time' }, '0:00');
   private readonly seek = h('input', {
     type: 'range',
-    class: 'seek',
+    class: 'slider seek',
     min: 0,
     max: 0,
     step: 0.1,
@@ -33,7 +33,7 @@ export class Transport {
   });
   private readonly timeline: HTMLElement;
   private readonly mute: HTMLButtonElement;
-  private readonly volume = h('input', { type: 'range', class: 'volume', min: 0, max: 1, step: 0.01, 'aria-label': 'Lautstärke' });
+  private readonly volume = h('input', { type: 'range', class: 'slider volume', min: 0, max: 1, step: 0.01, 'aria-label': 'Lautstärke' });
   private readonly aspect = h('select', { class: 'aspect', 'aria-label': 'Bildformat' });
   private readonly fullscreen: HTMLButtonElement;
   private readonly panelToggle: HTMLButtonElement;
@@ -62,15 +62,18 @@ export class Transport {
 
     this.seek.addEventListener('pointerdown', () => (this.dragging = true));
     this.seek.addEventListener('pointerup', () => (this.dragging = false));
-    this.seek.addEventListener('input', () => engine.seekTo(Number(this.seek.value)));
+    this.seek.addEventListener('input', () => {
+      engine.seekTo(Number(this.seek.value));
+      this.updateTime();
+    });
     this.seek.addEventListener('change', () => (this.dragging = false));
 
     this.lastVolume = engine.volume > 0 ? engine.volume : 0.8;
-    this.volume.value = String(engine.volume);
     this.volume.addEventListener('input', () => this.setVolume(Number(this.volume.value)));
     this.mute = iconButton('volume', 'Stummschalten', () =>
       this.setVolume(engine.volume > 0 ? 0 : this.lastVolume),
     );
+    this.syncVolume();
 
     for (const option of settingsSchema.aspect.options) {
       this.aspect.append(
@@ -160,6 +163,7 @@ export class Transport {
     const duration = Number.isFinite(media.duration) ? media.duration : 0;
     this.seek.max = String(duration);
     if (!this.dragging) this.seek.value = String(media.currentTime);
+    this.seek.style.setProperty('--fill', `${duration > 0 ? (Number(this.seek.value) / duration) * 100 : 0}%`);
     this.seek.setAttribute('aria-valuetext', `${formatTime(media.currentTime)} von ${formatTime(duration)}`);
     this.position.textContent = formatTime(media.currentTime);
     this.duration.textContent = formatTime(duration);
@@ -169,12 +173,18 @@ export class Transport {
     const { engine, settings } = this.app;
     if (value > 0) this.lastVolume = value;
     engine.setVolume(value);
-    this.volume.value = String(engine.volume);
-    const muted = engine.volume === 0;
+    this.syncVolume();
+    settings.volume = engine.volume;
+    this.app.settingsChanged();
+  }
+
+  private syncVolume(): void {
+    const { volume } = this.app.engine;
+    this.volume.value = String(volume);
+    this.volume.style.setProperty('--fill', `${volume * 100}%`);
+    const muted = volume === 0;
     this.mute.replaceChildren(icon(muted ? 'mute' : 'volume'));
     this.mute.setAttribute('aria-label', muted ? 'Ton an' : 'Stummschalten');
     this.mute.title = muted ? 'Ton an' : 'Stummschalten';
-    settings.volume = engine.volume;
-    this.app.settingsChanged();
   }
 }

@@ -4,7 +4,7 @@ import { colorSchema, commonSchema, frequencyRange, frequencySchema } from './co
 import { defineLayer } from './types';
 
 const schema = defineSchema({
-  bands: { kind: 'number', label: 'Anzahl', group: 'Balken', min: 4, max: 256, step: 1, default: 64 },
+  bands: { kind: 'number', label: 'Anzahl', group: 'Balken', min: 4, max: 256, step: 1, default: 64, essential: true },
   width: {
     kind: 'number',
     label: 'Breite',
@@ -17,6 +17,7 @@ const schema = defineSchema({
     fixed: true,
   },
   height: {
+    essential: true,
     kind: 'number',
     label: 'Max. Höhe',
     group: 'Balken',
@@ -26,7 +27,7 @@ const schema = defineSchema({
     default: 40,
     unit: '%',
   },
-  gap: { kind: 'number', label: 'Abstand', group: 'Balken', min: 0, max: 0.9, step: 0.01, default: 0.3 },
+  gap: { kind: 'number', label: 'Abstand', group: 'Balken', min: 0, max: 0.9, step: 0.01, default: 0.3, essential: true },
   roundness: {
     kind: 'number',
     label: 'Rundung',
@@ -37,18 +38,20 @@ const schema = defineSchema({
     default: 0.5,
   },
   anchor: {
+    essential: true,
     kind: 'select',
     label: 'Ausrichtung',
     group: 'Balken',
     options: [
       { value: 'bottom', label: 'Unten' },
-      { value: 'center', label: 'Mitte (beidseitig)' },
+      { value: 'center', label: 'Mitte' },
       { value: 'top', label: 'Oben' },
     ],
     default: 'bottom',
     fixed: true,
   },
   symmetric: {
+    essential: true,
     kind: 'boolean',
     label: 'Bass in der Mitte',
     group: 'Balken',
@@ -79,11 +82,11 @@ const schema = defineSchema({
   ...frequencySchema(30, 16000),
   colorAxis: {
     kind: 'select',
-    label: 'Verlaufsrichtung',
+    label: 'Verlauf über',
     group: 'Farbe',
     options: [
-      { value: 'horizontal', label: 'Über die Frequenzen' },
-      { value: 'vertical', label: 'Über die Höhe' },
+      { value: 'horizontal', label: 'Frequenzen' },
+      { value: 'vertical', label: 'Höhe' },
     ],
     default: 'horizontal',
   },

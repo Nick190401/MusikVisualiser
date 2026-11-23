@@ -4,8 +4,9 @@ import { colorSchema, commonSchema, frequencyRange, frequencySchema, smoothClose
 import { defineLayer } from './types';
 
 const schema = defineSchema({
-  bands: { kind: 'number', label: 'Anzahl', group: 'Kreis', min: 16, max: 360, step: 1, default: 120 },
+  bands: { kind: 'number', label: 'Anzahl', group: 'Kreis', min: 16, max: 360, step: 1, default: 120, essential: true },
   radius: {
+    essential: true,
     kind: 'number',
     label: 'Innenradius',
     group: 'Kreis',
@@ -17,6 +18,7 @@ const schema = defineSchema({
     fixed: true,
   },
   length: {
+    essential: true,
     kind: 'number',
     label: 'Max. Länge',
     group: 'Kreis',
@@ -27,6 +29,7 @@ const schema = defineSchema({
     unit: '%',
   },
   style: {
+    essential: true,
     kind: 'select',
     label: 'Stil',
     group: 'Kreis',
@@ -78,6 +81,7 @@ const schema = defineSchema({
   },
   innerCircle: { kind: 'boolean', label: 'Innenkreis zeichnen', group: 'Kreis', default: false },
   spin: {
+    essential: true,
     kind: 'number',
     label: 'Rotation',
     group: 'Bewegung',

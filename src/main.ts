@@ -28,7 +28,7 @@ const store = new SceneStore(loadStoredScene() ?? sanitizeScene(BUILT_IN_PRESETS
 const engine = new AudioEngine();
 engine.setVolume(settings.volume);
 const toaster = new Toaster();
-const assets: Assets = { images: new Map(), imageNames: new Map(), background: null, backgroundName: null, title: '' };
+const assets: Assets = { images: new Map(), imageNames: new Map(), background: null, backgroundName: null, title: '', cover: null };
 
 const canvas = h('canvas', { class: 'stage-canvas', role: 'img', 'aria-label': 'Musik-Visualisierung' });
 const renderer = new Renderer(canvas, assets);
@@ -51,12 +51,16 @@ const app: AppContext = {
   reducedMotion: () => reducedMotion.matches,
   settingsChanged() {
     root.classList.toggle('panel-closed', !settings.panel);
+    updateEmptyState();
     transport?.update();
     layout();
     clearTimeout(settingsTimer);
     settingsTimer = window.setTimeout(() => {
       if (!storeSettings(settings)) warnStorage();
     }, 300);
+  },
+  openExport(mode) {
+    void exportDialog.open(mode);
   },
   openAudioFiles() {
     engine.activate();
@@ -126,7 +130,19 @@ const emptyState = h(
     button([icon('monitor'), 'System-Audio'], useDisplayAudio, { class: 'btn' }),
   ),
   h('p', { class: 'hint' }, 'Oder eine Audiodatei hierher ziehen. Video-Export funktioniert mit Audiodateien.'),
+  button([icon('phone'), 'Spotify-Canvas aus deinem Cover gestalten'], () => openCanvas(), { class: 'link-btn' }),
 );
+
+function openCanvas(): void {
+  settings.panel = true;
+  panel.select('canvas');
+  app.settingsChanged();
+}
+
+/** The welcome card steps aside while a Canvas is designed, so the vertical preview shows. */
+function updateEmptyState(): void {
+  emptyState.hidden = engine.source !== 'none' || (settings.panel && settings.tab === 'canvas');
+}
 const dropHint = h('div', { class: 'drop-hint', 'aria-hidden': 'true' }, 'Loslassen: Audio abspielen oder Bild als Hintergrund');
 const stage = h('main', { class: 'stage' }, canvas, emptyState, dropHint);
 
@@ -148,7 +164,7 @@ const transport: Transport = new Transport(app, {
   toggleFullscreen,
   hideInterface: () => setInterfaceHidden(true),
   togglePanel,
-  openExport: () => void exportDialog.open(),
+  openExport: () => void exportDialog.open('video'),
 });
 const panel = new Panel(app, togglePanel);
 const root = h('div', { class: 'app' }, stage, transport.element, panel.element, toaster.element, reveal);
@@ -185,7 +201,7 @@ engine.addEventListener('graph', () => {
   if (engine.tap) analyzer = new Analyzer(new NodeSampleSource(engine.tap));
 });
 engine.addEventListener('change', () => {
-  emptyState.hidden = engine.source !== 'none';
+  updateEmptyState();
   const track = engine.track;
   assets.title = track ? trackTitle(track.name) : '';
 });
@@ -193,7 +209,9 @@ engine.addEventListener('notice', (event) => toaster.show((event as CustomEvent<
 
 let saveTimer = 0;
 store.addEventListener('change', (event) => {
-  if ((event as CustomEvent).detail === 'structure') renderer.clearTrails();
+  const kind = (event as CustomEvent).detail;
+  if (kind === 'structure') renderer.clearTrails();
+  if (kind === 'view') return;
   clearTimeout(saveTimer);
   saveTimer = window.setTimeout(() => {
     if (!storeScene(store.scene)) warnStorage();
@@ -211,6 +229,10 @@ const hasFiles = (event: DragEvent) => event.dataTransfer?.types.includes('Files
 window.addEventListener('dragenter', (event) => {
   if (!hasFiles(event)) return;
   dragDepth++;
+  dropHint.textContent =
+    settings.panel && settings.tab === 'canvas'
+      ? 'Loslassen: Audio abspielen oder Bild als Cover'
+      : 'Loslassen: Audio abspielen oder Bild als Hintergrund';
   root.classList.add('dragging');
 });
 window.addEventListener('dragleave', () => {
@@ -236,6 +258,10 @@ window.addEventListener('drop', (event) => {
   const image = files.find((file) => file.type.startsWith('image/'));
   if (!image) {
     toaster.error('Diese Datei kann hier nicht verwendet werden. Ziehe eine Audiodatei oder ein Bild hinein.');
+    return;
+  }
+  if (settings.panel && settings.tab === 'canvas') {
+    void panel.canvas.useCoverFile(image);
     return;
   }
   decodeImage(image)
@@ -295,6 +321,32 @@ document.addEventListener('keydown', (event) => {
   }
 });
 
+// Phones taller than 9:16 (e.g. 19.5:9) fill their height and crop the sides: about 9 % each.
+const PHONE_CROP = (1 - 16 / 19.5) / 2;
+
+/** Preview only (the export renders elsewhere): marks where long phones cut off a Canvas. */
+function drawPhoneGuide(): void {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const { width, height } = canvas;
+  const inset = width * PHONE_CROP;
+  const unit = Math.max(1, width / 400);
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.setLineDash([6 * unit, 6 * unit]);
+  ctx.lineWidth = unit;
+  ctx.strokeStyle = 'rgb(255 255 255 / 0.45)';
+  ctx.beginPath();
+  ctx.moveTo(inset, 0);
+  ctx.lineTo(inset, height);
+  ctx.moveTo(width - inset, 0);
+  ctx.lineTo(width - inset, height);
+  ctx.stroke();
+  ctx.restore();
+}
+
 const silent = createSilentFrame();
 let last = performance.now();
 let time = 0;
@@ -312,6 +364,7 @@ function loop(now: number): void {
   }
   try {
     renderer.render(store.scene, frame, time, dt);
+    if (settings.panel && settings.tab === 'canvas' && settings.aspect === '9:16') drawPhoneGuide();
     failed = false;
   } catch (error) {
     // Keep the loop alive, but report a broken frame only once.
@@ -321,6 +374,6 @@ function loop(now: number): void {
   panel.updateMeters(frame);
 }
 
-emptyState.hidden = engine.source !== 'none';
+updateEmptyState();
 layout();
 requestAnimationFrame(loop);

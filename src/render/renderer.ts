@@ -2,10 +2,24 @@ import type { AudioFrame } from '../audio/analysis';
 import type { CommonValues } from '../layers/common';
 import { layerTypes } from '../layers/registry';
 import type { LayerParams, LayerRenderer, Viewport } from '../layers/types';
+import { css, mix, parseHex } from '../params/color';
 import type { LayerConfig, Scene } from '../scene/scene';
-import type { BackgroundSettings, EffectsSettings } from './schemas';
+import { GlStage } from './gl';
+import { createRandom, randomSeed } from './random';
+import {
+  effectsSchema,
+  POST_EFFECT_KEYS,
+  SHADER_BACKGROUNDS,
+  type BackgroundSettings,
+  type EffectsSettings,
+} from './schemas';
 
 const BLOOM_SCALE = 0.25;
+// Procedural backgrounds are smooth, so half resolution looks the same at a quarter of the cost.
+const SHADER_SCALE = 0.5;
+// A glitch is a burst of about 0.15 s (decay to the cut-off below), at most 3 per second.
+const GLITCH_DECAY = 0.05;
+const GLITCH_CUTOFF = 0.05;
 // WCAG 2.3.1: no more than three flashes in any one-second period.
 const FLASH_MIN_INTERVAL = 0.35;
 const MAX_FLASH_ALPHA = 0.45;
@@ -34,6 +48,15 @@ function createSurface(canvas = document.createElement('canvas'), highPrecision 
   return { canvas, ctx };
 }
 
+function rgb(hex: string): [number, number, number] {
+  const { r, g, b } = parseHex(hex);
+  return [r / 255, g / 255, b / 255];
+}
+
+function postActive(fx: EffectsSettings): boolean {
+  return POST_EFFECT_KEYS.some((key) => fx[key] !== effectsSchema[key].default);
+}
+
 function supportsCanvasFilter(): boolean {
   const { ctx } = createSurface();
   if (typeof ctx.filter !== 'string') return false;
@@ -43,7 +66,8 @@ function supportsCanvasFilter(): boolean {
 
 /**
  * Frame pipeline: background on the visible canvas, layers on a transparent buffer (which
- * keeps trails and glow off the background), then glow, beat effects and vignette.
+ * keeps trails and glow off the background), then glow, the WebGL filter pass, overlay
+ * layers, beat flash and vignette.
  */
 export class Renderer {
   /** Disables shake and flash, which are decorative and can be hard to watch. */
@@ -58,13 +82,23 @@ export class Renderer {
   private view: Viewport = { width: 1, height: 1, cx: 0.5, cy: 0.5, unit: 0.001 };
   private blurred: { source: ImageBitmap; blur: number; canvas: HTMLCanvasElement } | null = null;
   private vignette: { key: string; gradient: CanvasGradient } | null = null;
+  private readonly random: () => number;
   private flashAlpha = 0;
   private lastFlash = Number.NEGATIVE_INFINITY;
+  private glitchAlpha = 0;
+  private lastGlitch = Number.NEGATIVE_INFINITY;
+  private shaderTime = 0;
+  /** Created on first use, so scenes without filters never hold a WebGL context. */
+  private stage: GlStage | null = null;
+  private stageUnavailable = false;
 
+  /** Renderers with the same seed, scene and input draw identical frames. */
   constructor(
     canvas: HTMLCanvasElement,
     private readonly assets: RenderAssets,
+    seed = randomSeed(),
   ) {
+    this.random = createRandom(seed);
     this.main = createSurface(canvas);
     this.layers = createSurface(undefined, true);
     this.spare = createSurface(undefined, true);
@@ -85,8 +119,16 @@ export class Renderer {
     }
     this.bloom.canvas.width = Math.max(1, Math.round(w * BLOOM_SCALE));
     this.bloom.canvas.height = Math.max(1, Math.round(h * BLOOM_SCALE));
+    this.stage?.resize(w, h);
     this.view = { width: w, height: h, cx: w / 2, cy: h / 2, unit: Math.min(w, h) / 1000 };
     this.vignette = null;
+  }
+
+  /** Releases the WebGL context; the renderer keeps working without filters. */
+  dispose(): void {
+    this.stage?.dispose();
+    this.stage = null;
+    this.stageUnavailable = true;
   }
 
   /** Drops trail history, e.g. when a different scene is loaded. */
@@ -102,11 +144,12 @@ export class Renderer {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
-    this.drawBackground(scene.background, frame);
+    this.drawBackground(scene.background, frame, dt);
     this.prepareLayerBuffer(scene.effects, dt);
     this.drawLayers(scene, frame, time, dt);
     this.applySymmetry(scene.effects, time);
     this.composite(scene.effects, frame);
+    this.applyFilters(scene.effects, frame, time, dt);
     // Overlay layers skip trails, symmetry and glow, so titles and logos stay readable.
     for (const layer of scene.layers) {
       if (layer.enabled && (layer.params as unknown as CommonValues).overlay) this.drawLayer(ctx, layer, frame, time, dt);
@@ -115,10 +158,27 @@ export class Renderer {
     this.drawVignette(scene.effects.vignette);
   }
 
-  private drawBackground(bg: BackgroundSettings, frame: AudioFrame): void {
+  private glStage(): GlStage | null {
+    if (!this.stage && !this.stageUnavailable) {
+      const stage = new GlStage();
+      if (stage.available) {
+        stage.resize(this.view.width, this.view.height);
+        this.stage = stage;
+      } else {
+        stage.dispose();
+        this.stageUnavailable = true;
+      }
+    }
+    return this.stage?.available ? this.stage : null;
+  }
+
+  private drawBackground(bg: BackgroundSettings, frame: AudioFrame, dt: number): void {
     const { ctx } = this.main;
     const { width: w, height: h } = this.view;
-    if (bg.mode === 'image' && this.assets.background) {
+    const shader = SHADER_BACKGROUNDS.get(bg.mode);
+    if (shader !== undefined && this.drawShaderBackground(bg, shader, frame, dt)) {
+      // Drawn by WebGL; without it the shader modes fall back to the radial gradient below.
+    } else if (bg.mode === 'image' && this.assets.background) {
       this.drawImageBackground(bg, frame);
     } else if (bg.mode === 'linear') {
       const gradient = ctx.createLinearGradient(0, 0, 0, h);
@@ -127,11 +187,9 @@ export class Renderer {
       ctx.fillStyle = gradient;
       ctx.fillRect(0, 0, w, h);
     } else if (bg.mode === 'radial') {
-      const gradient = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.hypot(w, h) / 2);
-      gradient.addColorStop(0, bg.color1);
-      gradient.addColorStop(1, bg.color2);
-      ctx.fillStyle = gradient;
-      ctx.fillRect(0, 0, w, h);
+      this.fillRadial(bg.color1, bg.color2);
+    } else if (shader !== undefined) {
+      this.fillRadial(css(mix(parseHex(bg.shaderColor2), parseHex(bg.shaderColor1), 0.3 * bg.shaderGlow)), bg.shaderColor2);
     } else {
       ctx.fillStyle = bg.color1;
       ctx.fillRect(0, 0, w, h);
@@ -142,6 +200,38 @@ export class Renderer {
       ctx.fillRect(0, 0, w, h);
       ctx.globalAlpha = 1;
     }
+  }
+
+  private fillRadial(inner: string, outer: string): void {
+    const { ctx } = this.main;
+    const { width: w, height: h } = this.view;
+    const gradient = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.hypot(w, h) / 2);
+    gradient.addColorStop(0, inner);
+    gradient.addColorStop(1, outer);
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, w, h);
+  }
+
+  private drawShaderBackground(bg: BackgroundSettings, mode: number, frame: AudioFrame, dt: number): boolean {
+    // The bass speeds the pattern up; accumulating keeps it smooth while the tempo changes.
+    this.shaderTime += dt * bg.shaderSpeed * (1 + bg.shaderReact * frame.bass);
+    const stage = this.glStage();
+    if (!stage) return false;
+    const size = stage.renderBackground(
+      {
+        mode,
+        time: this.shaderTime,
+        energy: bg.shaderGlow * (1 + bg.shaderReact * frame.bass * 0.8),
+        detail: bg.shaderDetail,
+        color1: rgb(bg.shaderColor1),
+        color2: rgb(bg.shaderColor2),
+      },
+      SHADER_SCALE,
+    );
+    if (!size) return false;
+    const { width: w, height: h } = this.view;
+    this.main.ctx.drawImage(stage.canvas, 0, stage.canvas.height - size.height, size.width, size.height, 0, 0, w, h);
+    return true;
   }
 
   private drawImageBackground(bg: BackgroundSettings, frame: AudioFrame): void {
@@ -262,6 +352,7 @@ export class Renderer {
           alpha: p.opacity,
           image: this.assets.images.get(layer.id) ?? null,
           title: this.assets.title,
+          random: this.random,
         },
         layer.params,
       );
@@ -317,8 +408,8 @@ export class Renderer {
     let dy = 0;
     if (fx.shake > 0 && !this.reducedMotion && frame.beatPulse > 0.02) {
       const distance = fx.shake * frame.beatPulse * SHAKE_DISTANCE * unit;
-      dx = (Math.random() * 2 - 1) * distance;
-      dy = (Math.random() * 2 - 1) * distance;
+      dx = (this.random() * 2 - 1) * distance;
+      dy = (this.random() * 2 - 1) * distance;
     }
     ctx.drawImage(this.layers.canvas, dx, dy);
 
@@ -339,6 +430,39 @@ export class Renderer {
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
     }
+  }
+
+  /** Colour grading, retro and distortion filters over everything but overlay layers. */
+  private applyFilters(fx: EffectsSettings, frame: AudioFrame, time: number, dt: number): void {
+    const motion = !this.reducedMotion;
+    this.glitchAlpha *= Math.exp(-dt / GLITCH_DECAY);
+    if (motion && fx.glitch > 0 && frame.beat && time - this.lastGlitch >= FLASH_MIN_INTERVAL) {
+      this.lastGlitch = time;
+      this.glitchAlpha = 1;
+    }
+    if (!postActive(fx)) return;
+    const stage = this.glStage();
+    if (!stage) return;
+    const { unit } = this.view;
+    const drawn = stage.applyPost(this.main.canvas, {
+      unit,
+      time,
+      bass: frame.bass,
+      saturation: fx.saturation,
+      contrast: fx.contrast,
+      brightness: fx.brightness,
+      hue: (((fx.hueShift + fx.hueDrift * time) % 360) * Math.PI) / 180,
+      grain: fx.grain,
+      scanlines: fx.scanlines,
+      curvature: fx.curvature,
+      chroma: fx.chroma + (motion ? fx.beatSplit * frame.beatPulse * 3 : 0),
+      ripple: fx.ripple,
+      zoom: motion ? fx.beatZoom * frame.beatPulse : 0,
+      glitch: motion && this.glitchAlpha > GLITCH_CUTOFF ? fx.glitch * this.glitchAlpha : 0,
+      pixel: fx.pixelate > 1 ? fx.pixelate * unit : 0,
+      levels: fx.posterize > 1 ? fx.posterize : 0,
+    });
+    if (drawn) this.main.ctx.drawImage(stage.canvas, 0, 0);
   }
 
   private drawFlash(fx: EffectsSettings, frame: AudioFrame, time: number, dt: number): void {

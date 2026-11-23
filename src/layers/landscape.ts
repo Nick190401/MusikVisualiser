@@ -5,19 +5,21 @@ import { defineLayer } from './types';
 
 const schema = defineSchema({
   mode: {
+    essential: true,
     kind: 'select',
     label: 'Art',
     group: 'Landschaft',
     options: [
       { value: 'ridges', label: 'Kammlinien' },
-      { value: 'terrain', label: 'Gitter-Landschaft (3D)' },
+      { value: 'terrain', label: '3D-Gitter' },
     ],
     default: 'ridges',
     fixed: true,
   },
-  rows: { kind: 'number', label: 'Linien', group: 'Landschaft', min: 6, max: 80, step: 1, default: 36 },
+  rows: { kind: 'number', label: 'Linien', group: 'Landschaft', min: 6, max: 80, step: 1, default: 36, essential: true },
   points: { kind: 'number', label: 'Auflösung', group: 'Landschaft', min: 16, max: 256, step: 1, default: 96 },
   speed: {
+    essential: true,
     kind: 'number',
     label: 'Tempo',
     group: 'Landschaft',
@@ -28,7 +30,7 @@ const schema = defineSchema({
     unit: 'Linien/s',
     hint: 'Wie schnell der Verlauf nach hinten wandert.',
   },
-  height: { kind: 'number', label: 'Höhe', group: 'Landschaft', min: 2, max: 60, step: 0.5, default: 16, unit: '%' },
+  height: { kind: 'number', label: 'Höhe', group: 'Landschaft', min: 2, max: 60, step: 0.5, default: 16, unit: '%', essential: true },
   mirror: { kind: 'boolean', label: 'Bass in der Mitte', group: 'Landschaft', default: true },
   width: {
     kind: 'number',

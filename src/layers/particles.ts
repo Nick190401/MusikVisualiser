@@ -6,6 +6,7 @@ import { defineLayer } from './types';
 
 const schema = defineSchema({
   mode: {
+    essential: true,
     kind: 'select',
     label: 'Bewegung',
     group: 'Partikel',
@@ -17,8 +18,8 @@ const schema = defineSchema({
     ],
     default: 'drift',
   },
-  count: { kind: 'number', label: 'Anzahl', group: 'Partikel', min: 10, max: 3000, step: 10, default: 400 },
-  size: { kind: 'number', label: 'Größe', group: 'Partikel', min: 0.5, max: 20, step: 0.5, default: 2.5 },
+  count: { kind: 'number', label: 'Anzahl', group: 'Partikel', min: 10, max: 3000, step: 10, default: 400, essential: true },
+  size: { kind: 'number', label: 'Größe', group: 'Partikel', min: 0.5, max: 20, step: 0.5, default: 2.5, essential: true },
   sizeVariance: {
     kind: 'number',
     label: 'Größenstreuung',
@@ -29,6 +30,7 @@ const schema = defineSchema({
     default: 0.6,
   },
   shape: {
+    essential: true,
     kind: 'select',
     label: 'Form',
     group: 'Partikel',
@@ -53,7 +55,7 @@ const schema = defineSchema({
     hint: 'Jedes Teilchen dreht sich, mit eigener Startlage.',
     showIf: { key: 'shape', values: ['square', 'triangle', 'hexagon', 'star'] },
   },
-  speed: { kind: 'number', label: 'Tempo', group: 'Reaktion', min: 0, max: 4, step: 0.05, default: 1 },
+  speed: { kind: 'number', label: 'Tempo', group: 'Reaktion', min: 0, max: 4, step: 0.05, default: 1, essential: true },
   bassReact: {
     kind: 'number',
     label: 'Bass-Reaktion',
@@ -106,8 +108,7 @@ export const particlesLayer = defineLayer({
     let turn = new Float32Array(0);
     let spin = 0;
 
-    const spawn = (i: number, initial: boolean) => {
-      const r = Math.random;
+    const spawn = (i: number, initial: boolean, r: () => number) => {
       if (mode === 'warp') {
         x[i] = r() * 2 - 1;
         y[i] = r() * 2 - 1;
@@ -135,7 +136,7 @@ export const particlesLayer = defineLayer({
       }
     };
 
-    const reset = (nextMode: string, nextCount: number, variance: number) => {
+    const reset = (nextMode: string, nextCount: number, variance: number, r: () => number) => {
       mode = nextMode;
       count = nextCount;
       x = new Float32Array(count);
@@ -147,10 +148,10 @@ export const particlesLayer = defineLayer({
       hue = new Uint8Array(count);
       turn = new Float32Array(count);
       for (let i = 0; i < count; i++) {
-        size[i] = 1 - variance + Math.random() * 2 * variance;
-        turn[i] = Math.random() * 2 * Math.PI;
-        hue[i] = Math.floor(Math.random() * BUCKETS);
-        spawn(i, true);
+        size[i] = 1 - variance + r() * 2 * variance;
+        turn[i] = r() * 2 * Math.PI;
+        hue[i] = Math.floor(r() * BUCKETS);
+        spawn(i, true, r);
       }
     };
 
@@ -158,10 +159,10 @@ export const particlesLayer = defineLayer({
     const paths: Path2D[] = [];
 
     return {
-      draw({ ctx, frame, view, time, dt }, p) {
+      draw({ ctx, frame, view, time, dt, random }, p) {
         if (p.mode !== mode || p.count !== count || p.sizeVariance !== variance) {
           variance = p.sizeVariance;
-          reset(p.mode, p.count, variance);
+          reset(p.mode, p.count, variance, random);
         }
         palette.update(p, time);
         const { width, height, cx, cy, unit } = view;
@@ -185,24 +186,24 @@ export const particlesLayer = defineLayer({
           let r = base * size[i];
           if (mode === 'warp') {
             z[i] -= step * 0.25;
-            if (z[i] <= 0.02) spawn(i, false);
+            if (z[i] <= 0.02) spawn(i, false, random);
             px = cx + (x[i] / z[i]) * min * 0.25;
             py = cy + (y[i] / z[i]) * min * 0.25;
             if (px < -50 || px > width + 50 || py < -50 || py > height + 50) {
-              spawn(i, false);
+              spawn(i, false, random);
               continue;
             }
             r *= 0.3 + 1.4 * (1 - z[i]);
           } else if (mode === 'rise') {
             y[i] += vy[i] * step * sy;
             x[i] += Math.sin(time * 1.3 + vx[i]) * 0.01 * step * sx;
-            if (y[i] < -0.05) spawn(i, false);
+            if (y[i] < -0.05) spawn(i, false, random);
             px = x[i] * width;
             py = y[i] * height;
           } else if (mode === 'burst') {
             x[i] += vx[i] * step * sx;
             y[i] += vy[i] * step * sy;
-            if (x[i] < -0.05 || x[i] > 1.05 || y[i] < -0.05 || y[i] > 1.05) spawn(i, false);
+            if (x[i] < -0.05 || x[i] > 1.05 || y[i] < -0.05 || y[i] > 1.05) spawn(i, false, random);
             px = x[i] * width;
             py = y[i] * height;
           } else {

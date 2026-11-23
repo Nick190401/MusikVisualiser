@@ -5,6 +5,7 @@ import { defineLayer } from './types';
 
 const schema = defineSchema({
   shape: {
+    essential: true,
     kind: 'select',
     label: 'Form',
     group: 'Ringe',
@@ -22,8 +23,8 @@ const schema = defineSchema({
     label: 'Auslöser',
     group: 'Ringe',
     options: [
-      { value: 'beat', label: 'Bei jedem Beat' },
-      { value: 'interval', label: 'Im festen Takt' },
+      { value: 'beat', label: 'Beat' },
+      { value: 'interval', label: 'Fester Takt' },
     ],
     default: 'beat',
   },
@@ -50,6 +51,7 @@ const schema = defineSchema({
     unit: '%',
   },
   growth: {
+    essential: true,
     kind: 'number',
     label: 'Ausbreitung',
     group: 'Ringe',
@@ -60,6 +62,7 @@ const schema = defineSchema({
     unit: '%/s',
   },
   lifetime: {
+    essential: true,
     kind: 'number',
     label: 'Lebensdauer',
     group: 'Ringe',
@@ -70,6 +73,7 @@ const schema = defineSchema({
     unit: 's',
   },
   lineWidth: {
+    essential: true,
     kind: 'number',
     label: 'Linienstärke',
     group: 'Ringe',
@@ -108,7 +112,7 @@ export const ringsLayer = defineLayer({
     let sinceSpawn = 0;
 
     return {
-      draw({ ctx, frame, view, time, dt, alpha }, p) {
+      draw({ ctx, frame, view, time, dt, alpha, random }, p) {
         for (const ring of rings) ring.age += dt;
         while (rings.length > 0 && rings[0].age > p.lifetime) rings.shift();
 
@@ -117,7 +121,7 @@ export const ringsLayer = defineLayer({
           p.trigger === 'beat' ? frame.beat : sinceSpawn >= p.interval;
         if (spawn) {
           sinceSpawn = p.trigger === 'interval' ? Math.min(sinceSpawn - p.interval, p.interval) : 0;
-          rings.push({ age: 0, angle: Math.random() * 2 * Math.PI });
+          rings.push({ age: 0, angle: random() * 2 * Math.PI });
         }
         while (rings.length > p.maxRings) rings.shift();
         if (rings.length === 0) return;

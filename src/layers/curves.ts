@@ -91,6 +91,7 @@ export function curvePoints(spec: CurveSpec, phase: number, count: number, out: 
 
 const schema = defineSchema({
   curve: {
+    essential: true,
     kind: 'select',
     label: 'Kurve',
     group: 'Kurve',
@@ -103,6 +104,7 @@ const schema = defineSchema({
     default: 'lissajous',
   },
   freqA: {
+    essential: true,
     kind: 'number',
     label: 'Frequenz A',
     group: 'Kurve',
@@ -113,6 +115,7 @@ const schema = defineSchema({
     showIf: { key: 'curve', values: ['lissajous', 'harmonograph'] },
   },
   freqB: {
+    essential: true,
     kind: 'number',
     label: 'Frequenz B',
     group: 'Kurve',
@@ -133,6 +136,7 @@ const schema = defineSchema({
     showIf: { key: 'curve', values: ['spirograph'] },
   },
   wheelTeeth: {
+    essential: true,
     kind: 'number',
     label: 'Zähne Rad',
     group: 'Kurve',
@@ -144,6 +148,7 @@ const schema = defineSchema({
     showIf: { key: 'curve', values: ['spirograph'] },
   },
   pen: {
+    essential: true,
     kind: 'number',
     label: 'Stiftposition',
     group: 'Kurve',
@@ -154,6 +159,7 @@ const schema = defineSchema({
     showIf: { key: 'curve', values: ['spirograph'] },
   },
   roseN: {
+    essential: true,
     kind: 'number',
     label: 'Blätter (Zähler)',
     group: 'Kurve',
@@ -164,6 +170,7 @@ const schema = defineSchema({
     showIf: { key: 'curve', values: ['rose'] },
   },
   roseD: {
+    essential: true,
     kind: 'number',
     label: 'Blätter (Nenner)',
     group: 'Kurve',
@@ -193,10 +200,11 @@ const schema = defineSchema({
     default: 0.012,
     showIf: { key: 'curve', values: ['harmonograph'] },
   },
-  size: { kind: 'number', label: 'Größe', group: 'Kurve', min: 5, max: 50, step: 0.5, default: 30, unit: '%', fixed: true },
+  size: { kind: 'number', label: 'Größe', group: 'Kurve', min: 5, max: 50, step: 0.5, default: 30, unit: '%', fixed: true, essential: true },
   points: { kind: 'number', label: 'Punkte', group: 'Kurve', min: 100, max: 6000, step: 50, default: 1500 },
   lineWidth: { kind: 'number', label: 'Linienstärke', group: 'Kurve', min: 0.5, max: 10, step: 0.5, default: 2 },
   phaseSpeed: {
+    essential: true,
     kind: 'number',
     label: 'Formwandel',
     group: 'Bewegung',

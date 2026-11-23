@@ -8,8 +8,9 @@ const CORNERED = ['polygon', 'star', 'flower', 'superformula'];
 const MORPHABLE = ['star', 'flower', 'superformula'];
 
 const schema = defineSchema({
-  shape: { kind: 'select', label: 'Form', group: 'Form', options: SHAPE_OPTIONS, default: 'polygon' },
+  shape: { kind: 'select', label: 'Form', group: 'Form', options: SHAPE_OPTIONS, default: 'polygon', essential: true },
   sides: {
+    essential: true,
     kind: 'number',
     label: 'Ecken / Zacken',
     group: 'Form',
@@ -57,7 +58,7 @@ const schema = defineSchema({
     options: [
       { value: 'outline', label: 'Kontur' },
       { value: 'fill', label: 'Fläche' },
-      { value: 'both', label: 'Kontur und Fläche' },
+      { value: 'both', label: 'Beides' },
     ],
     default: 'outline',
   },
@@ -72,6 +73,7 @@ const schema = defineSchema({
     showIf: { key: 'style', values: ['outline', 'both'] },
   },
   arrangement: {
+    essential: true,
     kind: 'select',
     label: 'Anordnung',
     group: 'Anordnung',
@@ -86,6 +88,7 @@ const schema = defineSchema({
     fixed: true,
   },
   count: {
+    essential: true,
     kind: 'number',
     label: 'Anzahl',
     group: 'Anordnung',
@@ -96,6 +99,7 @@ const schema = defineSchema({
     showIf: { key: 'arrangement', values: ['ring', 'spiral', 'grid', 'nested'] },
   },
   size: {
+    essential: true,
     kind: 'number',
     label: 'Größe',
     group: 'Anordnung',
@@ -140,6 +144,7 @@ const schema = defineSchema({
     hint: 'Figuren werden entlang der Anordnung kleiner oder größer.',
   },
   spin: {
+    essential: true,
     kind: 'number',
     label: 'Drehung der Figuren',
     group: 'Bewegung',

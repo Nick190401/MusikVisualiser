@@ -14,6 +14,7 @@ const FONTS = {
 
 const schema = defineSchema({
   text: {
+    essential: true,
     kind: 'text',
     label: 'Text',
     group: 'Text',
@@ -23,6 +24,7 @@ const schema = defineSchema({
     hint: '{titel} wird durch den Namen der Audiodatei ersetzt.',
   },
   font: {
+    essential: true,
     kind: 'select',
     label: 'Schrift',
     group: 'Text',
@@ -47,6 +49,7 @@ const schema = defineSchema({
     default: '600',
   },
   size: {
+    essential: true,
     kind: 'number',
     label: 'Schriftgröße',
     group: 'Text',

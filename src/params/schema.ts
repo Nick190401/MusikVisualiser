@@ -8,6 +8,8 @@ interface ParamBase {
   readonly hint?: string;
   /** Kept out of "randomize": random values here break the layout instead of varying the look. */
   readonly fixed?: boolean;
+  /** Part of the short "essentials" view; everything else appears under "Alle". */
+  readonly essential?: boolean;
   /** Only shown while another value of the same schema is one of `values`. */
   readonly showIf?: { readonly key: string; readonly values: readonly ParamPrimitive[] };
 }

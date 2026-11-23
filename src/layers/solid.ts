@@ -5,9 +5,10 @@ import { SOLID_OPTIONS, buildMesh, projectMesh, type Mesh, type SolidKind } from
 import { defineLayer } from './types';
 
 const schema = defineSchema({
-  solid: { kind: 'select', label: 'Körper', group: 'Körper', options: SOLID_OPTIONS, default: 'icosahedron' },
-  size: { kind: 'number', label: 'Größe', group: 'Körper', min: 5, max: 60, step: 0.5, default: 28, unit: '%', fixed: true },
+  solid: { kind: 'select', label: 'Körper', group: 'Körper', options: SOLID_OPTIONS, default: 'icosahedron', essential: true },
+  size: { kind: 'number', label: 'Größe', group: 'Körper', min: 5, max: 60, step: 0.5, default: 28, unit: '%', fixed: true, essential: true },
   copies: {
+    essential: true,
     kind: 'number',
     label: 'Ineinander',
     group: 'Körper',
@@ -86,6 +87,7 @@ const schema = defineSchema({
     hint: 'Lauter = schnellere Drehung.',
   },
   deform: {
+    essential: true,
     kind: 'number',
     label: 'Verformung',
     group: 'Audio',

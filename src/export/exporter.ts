@@ -9,11 +9,15 @@ import {
   WebMOutputFormat,
   getFirstEncodableAudioCodec,
   getFirstEncodableVideoCodec,
+  type VideoCodec,
 } from 'mediabunny';
-import { Analyzer, BufferSampleSource } from '../audio/analysis';
+import { Analyzer, BufferSampleSource, type AudioFrame } from '../audio/analysis';
+import { DemoFrame } from '../audio/demo';
 import { UserFacingError } from '../errors';
+import { randomSeed } from '../render/random';
 import { Renderer, type RenderAssets } from '../render/renderer';
 import { snapshotScene, type Scene } from '../scene/scene';
+import { crossfadeWeight, snapToLoop } from './loop';
 import {
   AUDIO_BITRATE,
   MAX_EXPORT_SECONDS,
@@ -37,7 +41,8 @@ const VIDEO_CODECS = {
 const AUDIO_CODECS = { mp4: ['aac', 'opus'], webm: ['opus'] } as const;
 
 export interface ExportJob {
-  readonly file: File;
+  /** The track to analyse (and embed); null drives the visuals with a steady demo beat. */
+  readonly file: File | null;
   readonly scene: Scene;
   readonly width: number;
   readonly height: number;
@@ -51,6 +56,13 @@ export interface ExportJob {
   readonly fadeIn: number;
   readonly fadeOut: number;
   readonly includeAudio: boolean;
+  /**
+   * Seconds over which the end blends into an exact replay of the moments before `start`,
+   * so the video loops without a visible jump (Spotify Canvas). 0 = a plain clip.
+   */
+  readonly loopCrossfade?: number;
+  /** Restricts the video codec, e.g. to H.264 for Spotify Canvas. */
+  readonly videoCodecs?: readonly VideoCodec[];
   /** Streams to this file (File System Access API); otherwise the video is built in memory. */
   readonly writable?: FileSystemWritableFileStream;
   readonly signal: AbortSignal;
@@ -167,12 +179,18 @@ export async function exportVideo(job: ExportJob): Promise<ExportResult> {
 async function encode(job: ExportJob): Promise<ExportResult> {
   const { width, height, fps, signal } = job;
   if (width % 2 || height % 2) throw new RangeError('Video dimensions must be even');
+  const looping = (job.loopCrossfade ?? 0) > 0;
+  if (looping && (job.includeAudio || job.fadeIn > 0 || job.fadeOut > 0)) {
+    throw new RangeError('A seamless loop has neither sound nor fades');
+  }
+  if (!job.file && job.includeAudio) throw new RangeError('Sound needs an audio file');
   const scene = snapshotScene(job.scene);
 
-  const audio = await decodeAudio(job.file);
+  const audio = job.file ? await decodeAudio(job.file) : null;
   if (signal.aborted) throw abortError();
-  const start = Math.min(Math.max(0, job.start), audio.duration);
-  const end = Math.min(Math.max(start, job.end), audio.duration);
+  const trackEnd = audio ? audio.duration : Number.POSITIVE_INFINITY;
+  const start = Math.min(Math.max(0, job.start), trackEnd);
+  const end = Math.min(Math.max(start, job.end), trackEnd);
   const duration = end - start;
   if (duration < 0.5) throw new UserFacingError('Der Zeitraum ist zu kurz (mindestens 0,5 Sekunden).');
 
@@ -189,7 +207,7 @@ async function encode(job: ExportJob): Promise<ExportResult> {
     job.container === 'mp4'
       ? new Mp4OutputFormat({ fastStart: job.writable ? false : 'in-memory' })
       : new WebMOutputFormat();
-  const videoCodec = await getFirstEncodableVideoCodec([...VIDEO_CODECS[job.container]], {
+  const videoCodec = await getFirstEncodableVideoCodec([...(job.videoCodecs ?? VIDEO_CODECS[job.container])], {
     width,
     height,
     quality,
@@ -200,7 +218,7 @@ async function encode(job: ExportJob): Promise<ExportResult> {
       `Dein Browser kann ${job.container.toUpperCase()}-Video in ${width}×${height} nicht kodieren. Wähle eine kleinere Auflösung oder ein anderes Format.`,
     );
   }
-  const audioCodec = job.includeAudio
+  const audioCodec = audio && job.includeAudio
     ? await getFirstEncodableAudioCodec([...AUDIO_CODECS[job.container]], {
         numberOfChannels: audio.numberOfChannels,
         sampleRate: audio.sampleRate,
@@ -211,10 +229,47 @@ async function encode(job: ExportJob): Promise<ExportResult> {
     throw new UserFacingError('Dein Browser kann den Ton für dieses Format nicht kodieren. Probiere das andere Format.');
   }
 
-  const canvas = document.createElement('canvas');
-  const renderer = new Renderer(canvas, job.assets);
-  renderer.resize(width, height);
+  const dt = 1 / fps;
+  const frames = Math.max(1, Math.round(duration * fps));
+  const blendFrames = looping ? Math.min(Math.round((job.loopCrossfade ?? 0) * fps), Math.floor(frames / 2)) : 0;
+  // Before the clip: the crossfade's replay window, preceded by a warm-up so smoothing, beat
+  // statistics, particles, trails and histories are settled. Indices count frames from `start`.
+  const warmUp = audio ? Math.min(Math.round(PREROLL_SECONDS * fps), Math.floor(start * fps)) : Math.round(PREROLL_SECONDS * fps);
+  const first = -(blendFrames + warmUp);
+  if (blendFrames > 0) snapToLoop(scene, frames * dt);
+  const mono = audio ? mixToMono(audio) : null;
+  const seed = randomSeed();
+
+  /** A renderer with its own analysis. Two passes with the same seed draw identical frames. */
+  const createPass = () => {
+    const canvas = document.createElement('canvas');
+    const renderer = new Renderer(canvas, job.assets, seed);
+    renderer.resize(width, height);
+    const source = audio && mono ? new BufferSampleSource(mono, audio.sampleRate) : null;
+    const analyzer = source ? new Analyzer(source) : null;
+    const demo = analyzer ? null : new DemoFrame();
+    return {
+      canvas,
+      renderer,
+      render(index: number) {
+        const t = index * dt;
+        let frame: AudioFrame;
+        if (source && analyzer) {
+          source.seek(start + t);
+          analyzer.update(dt, scene.audio);
+          frame = analyzer;
+        } else {
+          (demo as DemoFrame).update(t, dt);
+          frame = demo as DemoFrame;
+        }
+        renderer.render(scene, frame, t, dt);
+      },
+    };
+  };
+  const main = createPass();
+  const { canvas } = main;
   const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
+  let replay: ReturnType<typeof createPass> | null = null;
 
   let succeeded = false;
   const target = job.writable
@@ -226,18 +281,13 @@ async function encode(job: ExportJob): Promise<ExportResult> {
   const sound = audioCodec ? new AudioBufferSource({ codec: audioCodec, quality: audioQuality }) : null;
   if (sound) output.addAudioTrack(sound);
 
-  const mono = mixToMono(audio);
-  const source = new BufferSampleSource(mono, audio.sampleRate);
-  const analyzer = new Analyzer(source);
-  const dt = 1 / fps;
-  const frames = Math.max(1, Math.round(duration * fps));
   const gain = (t: number) => fadeGain(t, duration, job.fadeIn, job.fadeOut);
-  const firstSample = Math.round(start * audio.sampleRate);
-  const totalSamples = Math.min(audio.length - firstSample, Math.round(duration * audio.sampleRate));
+  const firstSample = audio ? Math.round(start * audio.sampleRate) : 0;
+  const totalSamples = audio ? Math.min(audio.length - firstSample, Math.round(duration * audio.sampleRate)) : 0;
   let samplesAdded = 0;
 
   const addAudioUntil = async (seconds: number) => {
-    if (!sound) return;
+    if (!sound || !audio) return;
     const until = Math.min(totalSamples, Math.round(seconds * audio.sampleRate));
     while (samplesAdded < until) {
       const length = Math.min(until - samplesAdded, audio.sampleRate);
@@ -248,23 +298,40 @@ async function encode(job: ExportJob): Promise<ExportResult> {
 
   try {
     await output.start();
-    // Mid-track clips: run analysis and layers (without encoding) so smoothing, beat
-    // statistics, particles, trails and histories are already settled at the first frame.
-    for (let t = Math.max(0, start - PREROLL_SECONDS); t < start; t += dt) {
+    let lastYield = performance.now();
+    const breathe = async () => {
       if (signal.aborted) throw abortError();
-      source.seek(t);
-      analyzer.update(dt, scene.audio);
-      renderer.render(scene, analyzer, t - start, dt);
+      if (performance.now() - lastYield > 30) {
+        await yieldToEventLoop();
+        lastYield = performance.now();
+      }
+    };
+    for (let i = first; i < 0; i++) {
+      main.render(i);
+      await breathe();
     }
 
-    let lastYield = performance.now();
     let lastPreview = 0;
     for (let i = 0; i < frames; i++) {
       if (signal.aborted) throw abortError();
       const t = i * dt;
-      source.seek(start + t);
-      analyzer.update(dt, scene.audio);
-      renderer.render(scene, analyzer, t, dt);
+      main.render(i);
+      const blend = i - (frames - blendFrames);
+      if (blend >= 0) {
+        // A second pass repeats the warm-up and then the moments just before `start`, which
+        // are faded in over the last frames: the final frame equals the one before the first.
+        if (!replay) {
+          replay = createPass();
+          for (let k = first; k < -blendFrames; k++) {
+            replay.render(k);
+            await breathe();
+          }
+        }
+        replay.render(blend - blendFrames);
+        ctx.globalAlpha = crossfadeWeight(blend, blendFrames);
+        ctx.drawImage(replay.canvas, 0, 0);
+        ctx.globalAlpha = 1;
+      }
       const visible = gain(t);
       if (visible < 1) {
         ctx.globalAlpha = 1 - visible;
@@ -281,10 +348,7 @@ async function encode(job: ExportJob): Promise<ExportResult> {
         job.onPreview?.(canvas);
         lastPreview = now;
       }
-      if (now - lastYield > 30) {
-        await yieldToEventLoop();
-        lastYield = performance.now();
-      }
+      await breathe();
     }
     await addAudioUntil(duration);
     if (signal.aborted) throw abortError();
@@ -295,6 +359,9 @@ async function encode(job: ExportJob): Promise<ExportResult> {
     await output.cancel().catch(() => undefined);
     await job.writable?.abort().catch(() => undefined);
     throw error;
+  } finally {
+    main.renderer.dispose();
+    replay?.renderer.dispose();
   }
 
   const buffer = target instanceof BufferTarget ? target.buffer : null;

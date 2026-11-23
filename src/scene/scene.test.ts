@@ -38,6 +38,23 @@ describe('sanitizeScene', () => {
     expect(scene.layers[0].id).not.toBe(scene.layers[1].id);
   });
 
+  test('clamps imported shader and filter values', () => {
+    const scene = sanitizeScene({
+      background: { mode: 'nebula;', shaderGlow: 1e9, shaderColor1: 'url(x)', shaderSpeed: Number.NaN, shaderDetail: -3 },
+      effects: { pixelate: -5, posterize: 99.7, glitch: '1', hueShift: 720, beatZoom: Number.POSITIVE_INFINITY },
+    });
+    expect(scene.background.mode).toBe('radial');
+    expect(scene.background.shaderGlow).toBe(1.5);
+    expect(scene.background.shaderColor1).toBe('#7c3aed');
+    expect(scene.background.shaderSpeed).toBe(1);
+    expect(scene.background.shaderDetail).toBe(0.5);
+    expect(scene.effects.pixelate).toBe(1);
+    expect(scene.effects.posterize).toBe(16);
+    expect(scene.effects.glitch).toBe(0);
+    expect(scene.effects.hueShift).toBe(360);
+    expect(scene.effects.beatZoom).toBe(0);
+  });
+
   test('round-trips through serialisation', () => {
     const scene = sanitizeScene({
       effects: { trails: 0.5 },

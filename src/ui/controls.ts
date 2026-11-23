@@ -1,17 +1,24 @@
 import {
+  isHexColor,
   sanitizeValue,
   snapNumber,
   type NumberParam,
   type ParamDef,
   type ParamPrimitive,
   type ParamSchema,
+  type SelectParam,
 } from '../params/schema';
-import { h, uid } from './dom';
+import type { Palette } from './catalog';
+import { button, h, iconButton, uid } from './dom';
 
 export interface ExtraRow {
   readonly group: string;
   readonly element: HTMLElement;
   readonly showIf?: ParamDef['showIf'];
+  /** Shown in the essentials view as well. */
+  readonly essential?: boolean;
+  /** Key of the control to place this row above; appended to the group when not shown. */
+  readonly before?: string;
 }
 
 export interface ParamEditorOptions {
@@ -20,12 +27,13 @@ export interface ParamEditorOptions {
   readonly collapsed?: readonly string[];
   readonly only?: readonly string[];
   readonly extras?: readonly ExtraRow[];
+  /** Only show parameters marked as essential. */
+  readonly essentialsOnly?: boolean;
 }
 
-function decimals(step: number): number {
-  const text = String(step);
-  const dot = text.indexOf('.');
-  return dot < 0 ? 0 : text.length - dot - 1;
+interface Control {
+  readonly row: HTMLElement;
+  set(value: ParamPrimitive): void;
 }
 
 /**
@@ -39,6 +47,7 @@ export function renderParams(
 ): HTMLElement {
   const root = h('div', { class: 'params' });
   const groups = new Map<string, HTMLElement>();
+  const rows = new Map<string, HTMLElement>();
   const conditional: { row: HTMLElement; showIf: NonNullable<ParamDef['showIf']> }[] = [];
 
   const groupBody = (name: string) => {
@@ -71,54 +80,210 @@ export function renderParams(
   for (const key of Object.keys(schema)) {
     if (options.only && !options.only.includes(key)) continue;
     const def = schema[key] as ParamDef;
-    const row = control(key, def, values[key] as ParamPrimitive, (value) => commit(key, value));
-    if (def.showIf) conditional.push({ row, showIf: def.showIf });
-    groupBody(def.group).append(row);
+    if (options.essentialsOnly && !def.essential) continue;
+    const control = createControl(key, def, values[key] as ParamPrimitive, (value) => commit(key, value));
+    if (def.showIf) conditional.push({ row: control.row, showIf: def.showIf });
+    groupBody(def.group).append(control.row);
+    rows.set(key, control.row);
   }
   for (const extra of options.extras ?? []) {
+    if (options.essentialsOnly && !extra.essential) continue;
     if (extra.showIf) conditional.push({ row: extra.element, showIf: extra.showIf });
-    groupBody(extra.group).append(extra.element);
+    const anchor = extra.before === undefined ? undefined : rows.get(extra.before);
+    if (anchor?.parentElement === groupBody(extra.group)) anchor.before(extra.element);
+    else groupBody(extra.group).append(extra.element);
   }
   refresh();
   return root;
 }
 
-function hintFor(def: ParamDef): { hint: HTMLElement | null; describedBy: string | undefined } {
-  if (!def.hint) return { hint: null, describedBy: undefined };
-  const id = uid('hint');
-  return { hint: h('p', { class: 'hint', id }, def.hint), describedBy: id };
+/**
+ * Rebuilds a settings view in place without losing the user's position: open groups,
+ * scroll offsets and the focused button (matched by its accessible name) are kept.
+ */
+export function rerender(container: HTMLElement, render: () => void): void {
+  const groupName = (details: Element) => details.querySelector('summary')?.textContent ?? '';
+  const open = new Map<string, boolean>();
+  for (const details of container.querySelectorAll<HTMLDetailsElement>('details.group')) open.set(groupName(details), details.open);
+  const scrolled: [HTMLElement, number][] = [];
+  for (let el = container.parentElement; el; el = el.parentElement) if (el.scrollTop > 0) scrolled.push([el, el.scrollTop]);
+  const active = document.activeElement;
+  const focused = active instanceof HTMLButtonElement && container.contains(active) ? buttonName(active) : null;
+  render();
+  for (const details of container.querySelectorAll<HTMLDetailsElement>('details.group')) {
+    const wasOpen = open.get(groupName(details));
+    if (wasOpen !== undefined) details.open = wasOpen;
+  }
+  for (const [el, top] of scrolled) el.scrollTop = top;
+  if (focused) {
+    [...container.querySelectorAll('button')].find((button) => buttonName(button) === focused)?.focus({ preventScroll: true });
+  }
 }
 
-function control(key: string, def: ParamDef, value: ParamPrimitive, commit: (v: ParamPrimitive) => void): HTMLElement {
+function buttonName(button: HTMLButtonElement): string {
+  return `${button.className}|${button.getAttribute('aria-label') ?? button.textContent?.trim() ?? ''}`;
+}
+
+/** A labelled row of one-click colour pairs. */
+export function paletteRow(palettes: readonly Palette[], pick: (palette: Palette) => void): HTMLElement {
+  const row = h('div', { class: 'palette-row', role: 'group', 'aria-label': 'Farbpaletten' });
+  for (const palette of palettes) {
+    const [first, second] = [h('span'), h('span')];
+    first.style.backgroundColor = palette.colors[0];
+    second.style.backgroundColor = palette.colors[1];
+    row.append(
+      button([first, second], () => pick(palette), {
+        class: 'palette-chip',
+        title: palette.name,
+        'aria-label': `Palette ${palette.name} übernehmen`,
+      }),
+    );
+  }
+  return h('div', { class: 'param' }, h('div', { class: 'param-head' }, h('span', { class: 'param-label' }, 'Schnellauswahl')), row);
+}
+
+function decimals(step: number): number {
+  const text = String(step);
+  const dot = text.indexOf('.');
+  return dot < 0 ? 0 : text.length - dot - 1;
+}
+
+/** Short option lists read faster as a row of buttons than as a dropdown. */
+export function isSegmented(def: SelectParam): boolean {
+  const total = def.options.reduce((sum, o) => sum + o.label.length, 0);
+  return def.options.length >= 2 && def.options.length <= 4 && total <= 30 && def.options.every((o) => o.label.length <= 12);
+}
+
+function createControl(key: string, def: ParamDef, value: ParamPrimitive, commit: (v: ParamPrimitive) => void): Control {
   const id = uid(`p-${key}`);
-  const { hint, describedBy } = hintFor(def);
-  const label = h('label', { for: id }, def.label);
+  const hintId = def.hint ? uid('hint') : undefined;
+  const hint = def.hint ? h('p', { class: 'hint', id: hintId }, def.hint) : null;
+  let current = value;
+  let set: (v: ParamPrimitive) => void = () => undefined;
+  const reset = iconButton('reset', `${def.label} zurücksetzen`, () => {
+    set(def.default);
+    commit(def.default);
+  }, { class: 'icon-btn reset-btn', hidden: value === def.default });
+  const changed = (v: ParamPrimitive) => {
+    current = v;
+    reset.hidden = v === def.default;
+  };
+  const apply = (v: ParamPrimitive) => {
+    changed(v);
+    commit(v);
+  };
 
   switch (def.kind) {
-    case 'number':
-      return numberControl(id, def, value as number, commit, label, hint, describedBy);
+    case 'number': {
+      const control = numberControl(id, def, value as number, apply, hintId);
+      set = (v) => {
+        control.set(v as number);
+        changed(v);
+      };
+      const label = h('label', { for: id }, def.label, def.unit ? h('span', { class: 'unit' }, ` (${def.unit})`) : null);
+      return { row: h('div', { class: 'param param-number' }, h('div', { class: 'param-head' }, label, reset, control.number), control.range, hint), set: (v) => set(v) };
+    }
     case 'boolean': {
-      const input = h('input', { type: 'checkbox', id, checked: value === true, 'aria-describedby': describedBy });
-      input.addEventListener('change', () => commit(input.checked));
-      return h('div', { class: 'param param-toggle' }, input, label, hint);
+      const input = h('input', { type: 'checkbox', role: 'switch', class: 'switch', id, checked: value === true, 'aria-describedby': hintId });
+      input.addEventListener('change', () => apply(input.checked));
+      set = (v) => {
+        input.checked = v === true;
+        changed(v);
+      };
+      return {
+        row: h('div', { class: 'param param-switch' }, h('div', { class: 'param-head' }, h('label', { for: id }, def.label), reset, input), hint),
+        set: (v) => set(v),
+      };
     }
     case 'select': {
-      const select = h('select', { id, 'aria-describedby': describedBy });
+      if (isSegmented(def)) {
+        const labelId = uid('label');
+        const name = uid('segments');
+        const group = h('div', { class: 'segments', role: 'radiogroup', 'aria-labelledby': labelId, 'aria-describedby': hintId });
+        const radios = def.options.map((option) => {
+          const radio = h('input', { type: 'radio', class: 'segment-input', name, value: option.value, checked: option.value === value });
+          radio.addEventListener('change', () => {
+            if (radio.checked) apply(option.value);
+          });
+          group.append(h('label', { class: 'segment' }, radio, h('span', {}, option.label)));
+          return radio;
+        });
+        set = (v) => {
+          for (const radio of radios) radio.checked = radio.value === v;
+          changed(v);
+        };
+        return {
+          row: h(
+            'div',
+            { class: 'param param-segmented' },
+            h('div', { class: 'param-head' }, h('span', { class: 'param-label', id: labelId }, def.label), reset),
+            group,
+            hint,
+          ),
+          set: (v) => set(v),
+        };
+      }
+      const select = h('select', { id, 'aria-describedby': hintId });
       for (const option of def.options) {
         select.append(h('option', { value: option.value, selected: option.value === value }, option.label));
       }
-      select.addEventListener('change', () => commit(select.value));
-      return h('div', { class: 'param' }, label, select, hint);
+      select.addEventListener('change', () => apply(select.value));
+      set = (v) => {
+        select.value = String(v);
+        changed(v);
+      };
+      return {
+        row: h(
+          'div',
+          { class: 'param' },
+          h('div', { class: 'param-head' }, h('label', { for: id }, def.label), reset),
+          h('div', { class: 'select-wrap' }, select),
+          hint,
+        ),
+        set: (v) => set(v),
+      };
     }
     case 'color': {
-      const input = h('input', { type: 'color', id, value: String(value), 'aria-describedby': describedBy });
-      const hex = h('output', { for: id, class: 'hex' }, String(value));
-      input.addEventListener('input', () => {
-        const next = sanitizeValue(def, input.value);
-        hex.textContent = String(next);
-        commit(next);
+      const swatch = h('input', { type: 'color', class: 'swatch', id, value: String(value), 'aria-describedby': hintId });
+      const hex = h('input', {
+        type: 'text',
+        class: 'hex',
+        value: String(value),
+        maxlength: 7,
+        spellcheck: 'false',
+        autocomplete: 'off',
+        'aria-label': `${def.label}, Farbwert als Hex`,
       });
-      return h('div', { class: 'param param-color' }, label, h('div', { class: 'color-field' }, input, hex), hint);
+      swatch.addEventListener('input', () => {
+        const next = sanitizeValue(def, swatch.value);
+        hex.value = String(next);
+        apply(next);
+      });
+      hex.addEventListener('change', () => {
+        const typed = hex.value.trim().startsWith('#') ? hex.value.trim() : `#${hex.value.trim()}`;
+        if (!isHexColor(typed)) {
+          hex.value = String(current);
+          return;
+        }
+        const next = typed.toLowerCase();
+        hex.value = next;
+        swatch.value = next;
+        apply(next);
+      });
+      set = (v) => {
+        swatch.value = String(v);
+        hex.value = String(v);
+        changed(v);
+      };
+      return {
+        row: h(
+          'div',
+          { class: 'param param-color' },
+          h('div', { class: 'param-head' }, h('label', { for: id }, def.label), reset, h('div', { class: 'color-field' }, swatch, hex)),
+          hint,
+        ),
+        set: (v) => set(v),
+      };
     }
     case 'text': {
       const input = h('input', {
@@ -128,10 +293,17 @@ function control(key: string, def: ParamDef, value: ParamPrimitive, commit: (v: 
         maxlength: def.maxLength,
         spellcheck: 'false',
         autocomplete: 'off',
-        'aria-describedby': describedBy,
+        'aria-describedby': hintId,
       });
-      input.addEventListener('input', () => commit(sanitizeValue(def, input.value)));
-      return h('div', { class: 'param' }, label, input, hint);
+      input.addEventListener('input', () => apply(sanitizeValue(def, input.value)));
+      set = (v) => {
+        input.value = String(v);
+        changed(v);
+      };
+      return {
+        row: h('div', { class: 'param' }, h('div', { class: 'param-head' }, h('label', { for: id }, def.label), reset), input, hint),
+        set: (v) => set(v),
+      };
     }
   }
 }
@@ -140,27 +312,27 @@ function numberControl(
   id: string,
   def: NumberParam,
   value: number,
-  commit: (v: number) => void,
-  label: HTMLElement,
-  hint: HTMLElement | null,
+  apply: (v: number) => void,
   describedBy: string | undefined,
-): HTMLElement {
+): { range: HTMLInputElement; number: HTMLInputElement; set(v: number): void } {
   const log = def.scale === 'log' && def.min > 0;
   const toSlider = (v: number) => (log ? Math.round((1000 * Math.log(v / def.min)) / Math.log(def.max / def.min)) : v);
   const fromSlider = (s: number) => (log ? def.min * (def.max / def.min) ** (s / 1000) : s);
+  const percent = (v: number) => (log ? toSlider(v) / 10 : ((v - def.min) / (def.max - def.min)) * 100);
   const places = decimals(def.step);
   const format = (v: number) => v.toFixed(places);
+  const text = (v: number) => `${format(v)}${def.unit ? ` ${def.unit}` : ''}`;
 
-  if (def.unit) label.append(h('span', { class: 'unit' }, ` (${def.unit})`));
   const range = h('input', {
     type: 'range',
+    class: 'slider',
     id,
     min: log ? 0 : def.min,
     max: log ? 1000 : def.max,
     step: log ? 1 : def.step,
     value: toSlider(value),
     'aria-describedby': describedBy,
-    'aria-valuetext': `${format(value)}${def.unit ? ` ${def.unit}` : ''}`,
+    'aria-valuetext': text(value),
   });
   const number = h('input', {
     type: 'number',
@@ -173,14 +345,18 @@ function numberControl(
   });
 
   let current = value;
-  const apply = (next: number) => {
-    current = next;
-    range.setAttribute('aria-valuetext', `${format(next)}${def.unit ? ` ${def.unit}` : ''}`);
-    commit(next);
+  // The filled part of the track is drawn from a CSS custom property (CSSOM, CSP-safe).
+  const show = (v: number) => {
+    current = v;
+    range.style.setProperty('--fill', `${Math.min(100, Math.max(0, percent(v))).toFixed(2)}%`);
+    range.setAttribute('aria-valuetext', text(v));
   };
+  show(value);
+
   range.addEventListener('input', () => {
     const next = snapNumber(def, fromSlider(Number(range.value)));
     number.value = format(next);
+    show(next);
     apply(next);
   });
   number.addEventListener('change', () => {
@@ -192,7 +368,16 @@ function numberControl(
     const next = snapNumber(def, raw);
     number.value = format(next);
     range.value = String(toSlider(next));
+    show(next);
     apply(next);
   });
-  return h('div', { class: 'param param-number' }, label, h('div', { class: 'number-field' }, range, number), hint);
+  return {
+    range,
+    number,
+    set(v: number) {
+      range.value = String(toSlider(v));
+      number.value = format(v);
+      show(v);
+    },
+  };
 }

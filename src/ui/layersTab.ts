@@ -1,32 +1,29 @@
 import { messageOf } from '../errors';
-import { LAYER_TYPES, layerTypes } from '../layers/registry';
-import { defaultParams, randomizeParams } from '../params/schema';
+import { layerTypes } from '../layers/registry';
+import { defaultParams, isHexColor, randomizeParams } from '../params/schema';
 import { MAX_LAYERS, createLayer, type LayerConfig } from '../scene/scene';
+import { AddLayerDialog } from './addLayerDialog';
+import { LAYER_CATALOG, PALETTES } from './catalog';
 import { IMAGE_ACCEPT, decodeImage, type AppContext } from './context';
-import { renderParams } from './controls';
+import { paletteRow, renderParams, rerender, type ExtraRow } from './controls';
 import { button, h, icon, iconButton, pickFiles } from './dom';
 
 export class LayersTab {
   readonly element: HTMLElement;
   private readonly list = h('ul', { class: 'layer-list', 'aria-label': 'Ebenen, vorderste zuerst' });
   private readonly editor = h('div', { class: 'layer-editor' });
-  private readonly typeSelect = h('select', { 'aria-label': 'Art der neuen Ebene' });
   private readonly addButton: HTMLButtonElement;
   private readonly limitNote = h('p', { class: 'hint', hidden: true }, `Höchstens ${MAX_LAYERS} Ebenen möglich.`);
+  private readonly picker = new AddLayerDialog();
 
   constructor(private readonly app: AppContext) {
-    for (const type of LAYER_TYPES) this.typeSelect.append(h('option', { value: type.type }, type.label));
-    this.addButton = button([icon('plus'), 'Hinzufügen'], () => this.add(), { class: 'btn' });
-    this.element = h(
-      'div',
-      { class: 'tab-content' },
-      h('div', { class: 'add-row' }, this.typeSelect, this.addButton),
-      this.limitNote,
-      this.list,
-      this.editor,
-    );
+    this.addButton = button([icon('plus'), 'Ebene hinzufügen'], () => this.picker.open((type) => this.add(type)), {
+      class: 'btn btn-add',
+    });
+    this.element = h('div', { class: 'tab-content' }, this.addButton, this.limitNote, this.list, this.editor);
     app.store.addEventListener('change', (event) => {
-      if ((event as CustomEvent).detail === 'structure') this.render();
+      const kind = (event as CustomEvent).detail;
+      if (kind === 'structure' || kind === 'view') this.render();
     });
     this.render();
   }
@@ -53,11 +50,10 @@ export class LayersTab {
   private renderList(): void {
     const full = this.layers.length >= MAX_LAYERS;
     this.addButton.disabled = full;
-    this.typeSelect.disabled = full;
     this.limitNote.hidden = !full;
     this.list.replaceChildren();
     if (this.layers.length === 0) {
-      this.list.append(h('li', { class: 'empty' }, 'Noch keine Ebene. Wähle oben eine Art und füge sie hinzu.'));
+      this.list.append(h('li', { class: 'empty' }, 'Noch keine Ebene. Füge oben die erste hinzu.'));
       return;
     }
     for (let index = this.layers.length - 1; index >= 0; index--) {
@@ -68,11 +64,7 @@ export class LayersTab {
   private row(layer: LayerConfig, index: number): HTMLElement {
     const name = this.name(layer);
     const selected = layer.id === this.app.store.selectedId;
-    const visible = h('input', { type: 'checkbox', checked: layer.enabled, 'aria-label': `${name} anzeigen` });
-    visible.addEventListener('change', () => {
-      layer.enabled = visible.checked;
-      this.app.store.changed('params');
-    });
+    const entry = LAYER_CATALOG[layer.type];
     const select = button(
       name,
       () => {
@@ -81,39 +73,50 @@ export class LayersTab {
       },
       { class: 'layer-name', 'aria-current': selected ? 'true' : undefined, 'data-action': 'select' },
     );
+    const eye = iconButton(
+      layer.enabled ? 'eye' : 'hide',
+      `${name} sichtbar`,
+      () => {
+        layer.enabled = !layer.enabled;
+        this.app.store.changed('params');
+        this.render({ id: layer.id, action: 'toggle' });
+      },
+      { class: 'icon-btn eye-btn', 'aria-pressed': String(layer.enabled), 'data-action': 'toggle' },
+    );
+    const swatch = h('span', { class: 'layer-swatch', 'aria-hidden': 'true' });
+    const color = layer.params.color1;
+    if (isHexColor(color)) swatch.style.backgroundColor = color;
+    else swatch.hidden = true;
     const last = this.layers.length - 1;
     return h(
       'li',
       { class: `layer-row${selected ? ' selected' : ''}${layer.enabled ? '' : ' muted'}`, 'data-id': layer.id },
-      visible,
+      h('span', { class: 'layer-icon', 'aria-hidden': 'true' }, icon(entry?.icon ?? 'layers')),
       select,
+      swatch,
       h(
         'span',
         { class: 'row-actions' },
-        iconButton('up', `${name} nach vorne`, () => this.move(index, index + 1), {
-          disabled: index === last,
-          'data-action': 'up',
-        }),
-        iconButton('down', `${name} nach hinten`, () => this.move(index, index - 1), {
-          disabled: index === 0,
-          'data-action': 'down',
-        }),
+        iconButton('up', `${name} nach vorne`, () => this.move(index, index + 1), { disabled: index === last, 'data-action': 'up' }),
+        iconButton('down', `${name} nach hinten`, () => this.move(index, index - 1), { disabled: index === 0, 'data-action': 'down' }),
         iconButton('copy', `${name} duplizieren`, () => this.duplicate(index), {
           disabled: this.layers.length >= MAX_LAYERS,
           'data-action': 'copy',
         }),
         iconButton('trash', `${name} löschen`, () => this.remove(index), { 'data-action': 'remove' }),
       ),
+      eye,
     );
   }
 
-  private add(): void {
+  private add(type: string): void {
     if (this.layers.length >= MAX_LAYERS) return;
-    const layer = createLayer(this.typeSelect.value);
+    const layer = createLayer(type);
     if (!layer) return;
     this.layers.push(layer);
     this.app.store.selectedId = layer.id;
     this.app.store.changed('structure');
+    this.list.querySelector<HTMLElement>(`[data-id="${layer.id}"] .layer-name`)?.focus();
   }
 
   private move(from: number, to: number): void {
@@ -144,7 +147,7 @@ export class LayersTab {
     const wasSelected = this.app.store.selectedId === layer.id;
     if (wasSelected) this.app.store.selectedId = this.layers[Math.min(index, this.layers.length - 1)]?.id ?? null;
     this.app.store.changed('structure');
-    this.app.toaster.show(`„${this.nameAfterRemoval(layer)}“ gelöscht.`, {
+    this.app.toaster.show(`„${layerTypes.get(layer.type)?.label ?? layer.type}“ gelöscht.`, {
       action: {
         label: 'Rückgängig',
         run: () => {
@@ -156,56 +159,75 @@ export class LayersTab {
     });
   }
 
-  private nameAfterRemoval(layer: LayerConfig): string {
-    return layerTypes.get(layer.type)?.label ?? layer.type;
-  }
-
   private renderEditor(): void {
     this.editor.replaceChildren();
     const layer = this.app.store.selected;
     const type = layer ? layerTypes.get(layer.type) : undefined;
     if (!layer || !type) return;
+    const essentialsOnly = this.app.settings.detail === 'basic';
 
     const replaceParams = (next: LayerConfig['params'], message: string) => {
       const previous = layer.params;
       layer.params = next;
       this.app.store.changed('params');
-      this.renderEditor();
+      rerender(this.editor, () => this.renderEditor());
       this.app.toaster.show(message, {
         action: {
           label: 'Rückgängig',
           run: () => {
             layer.params = previous;
             this.app.store.changed('params');
-            this.renderEditor();
+            rerender(this.editor, () => this.renderEditor());
           },
         },
       });
     };
 
+    const entry = LAYER_CATALOG[layer.type];
     const head = h(
       'div',
       { class: 'editor-head' },
-      h('h2', { class: 'editor-title' }, this.name(layer)),
+      h('span', { class: 'editor-icon', 'aria-hidden': 'true' }, icon(entry?.icon ?? 'layers')),
+      h('div', { class: 'editor-heading' }, h('h2', { class: 'editor-title' }, this.name(layer)), entry ? h('p', {}, entry.description) : null),
       h(
         'div',
         { class: 'editor-actions' },
-        button([icon('shuffle'), 'Zufällig'], () => replaceParams(randomizeParams(type.schema, layer.params), 'Zufällige Werte gesetzt.'), {
+        button([icon('shuffle'), h('span', { class: 'btn-label' }, 'Zufällig')], () => replaceParams(randomizeParams(type.schema, layer.params), 'Zufällige Werte gesetzt.'), {
           class: 'btn btn-small',
           title: 'Würfelt Form, Farben und Bewegung neu; Position und Größe bleiben.',
         }),
-        button([icon('reset'), 'Standard'], () => replaceParams(defaultParams(type.schema), 'Ebene zurückgesetzt.'), {
+        button([icon('reset'), h('span', { class: 'btn-label' }, 'Standard')], () => replaceParams(defaultParams(type.schema), 'Ebene zurückgesetzt.'), {
           class: 'btn btn-small',
+          title: 'Alle Werte dieser Ebene auf Standard',
         }),
       ),
     );
+
+    const extras: ExtraRow[] = [];
     const firstGroup = Object.values(type.schema)[0]?.group ?? '';
+    if (type.usesImage) extras.push({ group: firstGroup, element: this.imagePicker(layer), essential: true });
+    if ('color1' in type.schema && 'color2' in type.schema) {
+      const palettes = paletteRow(PALETTES, (palette) =>
+        replaceParams({ ...layer.params, color1: palette.colors[0], color2: palette.colors[1] }, `Palette „${palette.name}“ übernommen.`),
+      );
+      extras.push({ group: 'Farbe', element: palettes, essential: true });
+    }
     const params = renderParams(type.schema, layer.params, {
       onChange: () => this.app.store.changed('params'),
       collapsed: ['Darstellung', 'Position', 'Animation', 'Frequenzbereich'],
-      extras: type.usesImage ? [{ group: firstGroup, element: this.imagePicker(layer) }] : [],
+      extras,
+      essentialsOnly,
     });
     this.editor.append(head, params);
+    if (essentialsOnly) {
+      this.editor.append(
+        button('Alle Optionen dieser Ebene anzeigen', () => {
+          this.app.settings.detail = 'all';
+          this.app.settingsChanged();
+          this.app.store.changed('view');
+        }, { class: 'link-btn' }),
+      );
+    }
   }
 
   private imagePicker(layer: LayerConfig): HTMLElement {

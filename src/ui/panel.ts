@@ -1,10 +1,14 @@
 import { analysisSchema, type AudioFrame } from '../audio/analysis';
 import { messageOf } from '../errors';
 import type { Settings } from '../export/settings';
-import { backgroundSchema, effectsSchema } from '../render/schemas';
+import { webglAvailable } from '../render/gl';
+import { POST_EFFECT_KEYS, SHADER_BACKGROUNDS, backgroundSchema, effectsSchema } from '../render/schemas';
+import type { ParamPrimitive } from '../params/schema';
+import { CanvasTab } from './canvasTab';
+import { BACKGROUND_PALETTES, FILTER_LOOKS, lookValues, type FilterLook } from './catalog';
 import { IMAGE_ACCEPT, decodeImage, type AppContext } from './context';
-import { renderParams } from './controls';
-import { button, h, icon, iconButton, pickFiles, uid } from './dom';
+import { paletteRow, renderParams, rerender, type ExtraRow } from './controls';
+import { button, h, icon, iconButton, pickFiles, uid, type IconName } from './dom';
 import { LayersTab } from './layersTab';
 import { PresetsTab } from './presetsTab';
 
@@ -14,7 +18,9 @@ type TabId = Settings['tab'];
 export class Panel {
   readonly element: HTMLElement;
   readonly presets: PresetsTab;
+  readonly canvas: CanvasTab;
   private readonly tabs = new Map<TabId, { tab: HTMLButtonElement; panel: HTMLElement }>();
+  private readonly detail: HTMLElement;
   private readonly meters: AudioMeters;
 
   constructor(
@@ -26,19 +32,21 @@ export class Panel {
     this.meters = new AudioMeters();
     const audio = new AudioTab(app, this.meters);
     this.presets = new PresetsTab(app);
+    this.canvas = new CanvasTab(app);
 
     const tablist = h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Einstellungen' });
-    const content: [TabId, string, HTMLElement][] = [
-      ['layers', 'Ebenen', layers.element],
-      ['scene', 'Szene', scene.element],
-      ['audio', 'Audio', audio.element],
-      ['presets', 'Presets', this.presets.element],
+    const content: [TabId, string, IconName, HTMLElement][] = [
+      ['layers', 'Ebenen', 'layers', layers.element],
+      ['scene', 'Szene', 'sun', scene.element],
+      ['audio', 'Audio', 'wave', audio.element],
+      ['presets', 'Presets', 'grid', this.presets.element],
+      ['canvas', 'Canvas', 'phone', this.canvas.element],
     ];
     const panels = h('div', { class: 'tab-panels' });
-    for (const [id, label, body] of content) {
+    for (const [id, label, iconName, body] of content) {
       const tabId = uid('tab');
       const panelId = uid('tabpanel');
-      const tab = h('button', { type: 'button', role: 'tab', id: tabId, 'aria-controls': panelId }, label);
+      const tab = h('button', { type: 'button', role: 'tab', id: tabId, 'aria-controls': panelId }, icon(iconName), h('span', {}, label));
       const panel = h('div', { role: 'tabpanel', id: panelId, 'aria-labelledby': tabId, tabindex: 0 }, body);
       tab.addEventListener('click', () => this.select(id));
       tab.addEventListener('keydown', (event) => this.onTabKey(event, id));
@@ -47,13 +55,37 @@ export class Panel {
       this.tabs.set(id, { tab, panel });
     }
     const close = iconButton('close', 'Einstellungen schließen', onClose, { class: 'icon-btn panel-close' });
+    this.detail = this.detailToggle();
     this.element = h(
       'aside',
       { class: 'panel', 'aria-label': 'Einstellungen' },
       h('div', { class: 'panel-head' }, tablist, close),
+      this.detail,
       panels,
     );
     this.select(app.settings.tab, false);
+  }
+
+  /** "Wichtiges" shows a short list of essential controls; "Alle Optionen" shows everything. */
+  private detailToggle(): HTMLElement {
+    const name = uid('detail');
+    const group = h('div', { class: 'segments detail-toggle', role: 'radiogroup', 'aria-label': 'Umfang der Einstellungen' });
+    for (const [value, label] of [['basic', 'Wichtiges'], ['all', 'Alle Optionen']] as const) {
+      const radio = h('input', { type: 'radio', class: 'segment-input', name, value, checked: this.app.settings.detail === value });
+      radio.addEventListener('change', () => {
+        if (!radio.checked) return;
+        this.app.settings.detail = value;
+        this.app.settingsChanged();
+        this.app.store.changed('view');
+      });
+      group.append(h('label', { class: 'segment' }, radio, h('span', {}, label)));
+    }
+    // Keep the toggle in sync when another control ("Alle Optionen anzeigen") switches the view.
+    this.app.store.addEventListener('change', (event) => {
+      if ((event as CustomEvent).detail !== 'view') return;
+      for (const radio of group.querySelectorAll<HTMLInputElement>('input')) radio.checked = radio.value === this.app.settings.detail;
+    });
+    return h('div', { class: 'panel-detail' }, group);
   }
 
   get activeTab(): TabId {
@@ -67,6 +99,10 @@ export class Panel {
       tab.tabIndex = active ? 0 : -1;
       panel.hidden = !active;
     }
+    if (id === 'presets') this.presets.onShow();
+    if (id === 'canvas') this.canvas.onShow();
+    // Presets and Canvas show no parameter lists, so the essentials switch would do nothing.
+    this.detail.hidden = id === 'presets' || id === 'canvas';
     if (persist && this.app.settings.tab !== id) {
       this.app.settings.tab = id;
       this.app.settingsChanged();
@@ -100,10 +136,13 @@ export class Panel {
 
 class SceneTab {
   readonly element = h('div', { class: 'tab-content' });
+  private looks: [HTMLButtonElement, FilterLook][] = [];
 
   constructor(private readonly app: AppContext) {
     app.store.addEventListener('change', (event) => {
-      if ((event as CustomEvent).detail === 'structure') this.render();
+      const kind = (event as CustomEvent).detail;
+      if (kind === 'structure' || kind === 'view') this.render();
+      else if (kind === 'params') this.syncLooks();
     });
     this.render();
   }
@@ -111,21 +150,96 @@ class SceneTab {
   private render(): void {
     const { scene } = this.app.store;
     const onChange = () => this.app.store.changed('params');
-    const motionNote = h(
-      'p',
-      { class: 'note' },
-      'Wackeln und Blitz sind ausgeschaltet, weil dein System „Bewegung reduzieren“ verwendet.',
-    );
+    const essentialsOnly = this.app.settings.detail === 'basic';
+    const shaderOnly = { key: 'mode', values: [...SHADER_BACKGROUNDS.keys()] };
+    const note = (text: string) => h('p', { class: 'note' }, text);
+
+    const backgroundExtras: ExtraRow[] = [
+      { group: 'Bild', element: this.imagePicker(), showIf: { key: 'mode', values: ['image'] }, essential: true },
+      {
+        group: 'Hintergrund',
+        element: paletteRow(BACKGROUND_PALETTES, (palette) =>
+          this.assign(scene.background, { shaderColor1: palette.colors[0], shaderColor2: palette.colors[1] }, `Farben „${palette.name}“ übernommen.`),
+        ),
+        showIf: shaderOnly,
+        essential: true,
+        before: 'shaderGlow',
+      },
+    ];
+    const effectsExtras: ExtraRow[] = [];
+    if (!webglAvailable()) {
+      backgroundExtras.push({
+        group: 'Hintergrund',
+        element: note('Dein Browser bietet kein WebGL 2. Animierte Hintergründe erscheinen deshalb als einfacher Verlauf.'),
+        showIf: shaderOnly,
+        essential: true,
+        before: 'shaderColor1',
+      });
+      effectsExtras.push({
+        group: 'Farbe',
+        element: note('Dein Browser bietet kein WebGL 2. Filter-Looks, Farbe, Retro, Verzerrung, Zoom-Schub, RGB-Versatz und Glitch wirken deshalb nicht.'),
+        essential: true,
+        before: 'saturation',
+      });
+    }
+    effectsExtras.push({ group: 'Farbe', element: this.lookRow(), essential: true, before: 'saturation' });
+    if (this.app.reducedMotion()) {
+      effectsExtras.push({
+        group: 'Beat-Effekte',
+        element: note('Die Beat-Effekte sind in der Vorschau aus, weil dein System „Bewegung reduzieren“ verwendet. Im exportierten Video sind sie enthalten.'),
+      });
+    }
     this.element.replaceChildren(
-      renderParams(backgroundSchema, scene.background, {
-        onChange,
-        extras: [{ group: 'Bild', element: this.imagePicker(), showIf: { key: 'mode', values: ['image'] } }],
-      }),
+      renderParams(backgroundSchema, scene.background, { onChange, extras: backgroundExtras, essentialsOnly }),
       renderParams(effectsSchema, scene.effects, {
         onChange,
-        extras: this.app.reducedMotion() ? [{ group: 'Beat-Effekte', element: motionNote }] : [],
+        collapsed: ['Retro', 'Verzerrung'],
+        extras: effectsExtras,
+        essentialsOnly,
       }),
     );
+  }
+
+  /** Applies several values at once, with an undo button in the toast. */
+  private assign(target: Record<string, ParamPrimitive>, values: Readonly<Record<string, ParamPrimitive>>, message: string): void {
+    const previous = { ...target };
+    Object.assign(target, values);
+    this.app.store.changed('params');
+    rerender(this.element, () => this.render());
+    this.app.toaster.show(message, {
+      action: {
+        label: 'Rückgängig',
+        run: () => {
+          Object.assign(target, previous);
+          this.app.store.changed('params');
+          rerender(this.element, () => this.render());
+        },
+      },
+    });
+  }
+
+  private lookRow(): HTMLElement {
+    const { effects } = this.app.store.scene;
+    const row = h('div', { class: 'chip-row', role: 'group', 'aria-label': 'Filter-Looks' });
+    this.looks = FILTER_LOOKS.map((look) => {
+      const chip = button(look.name, () => this.assign(effects, lookValues(look), `Look „${look.name}“ übernommen.`), {
+        class: 'chip',
+        'aria-pressed': 'false',
+      });
+      row.append(chip);
+      return [chip, look];
+    });
+    this.syncLooks();
+    return h('div', { class: 'param' }, h('div', { class: 'param-head' }, h('span', { class: 'param-label' }, 'Filter-Look')), row);
+  }
+
+  /** Marks the look whose values are currently set, if any. */
+  private syncLooks(): void {
+    const { effects } = this.app.store.scene;
+    for (const [chip, look] of this.looks) {
+      const values = lookValues(look);
+      chip.setAttribute('aria-pressed', String(POST_EFFECT_KEYS.every((key) => effects[key] === values[key])));
+    }
   }
 
   private imagePicker(): HTMLElement {
@@ -199,7 +313,8 @@ class AudioTab {
     private readonly meters: AudioMeters,
   ) {
     app.store.addEventListener('change', (event) => {
-      if ((event as CustomEvent).detail === 'structure') this.render();
+      const kind = (event as CustomEvent).detail;
+      if (kind === 'structure' || kind === 'view') this.render();
     });
     app.engine.addEventListener('change', () => void this.renderDevices());
     this.render();
@@ -213,6 +328,7 @@ class AudioTab {
       renderParams(analysisSchema, this.app.store.scene.audio, {
         onChange: () => this.app.store.changed('params'),
         collapsed: ['Analyse'],
+        essentialsOnly: this.app.settings.detail === 'basic',
       }),
     );
     void this.renderDevices();

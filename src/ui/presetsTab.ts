@@ -13,6 +13,7 @@ import {
 } from '../scene/storage';
 import type { AppContext } from './context';
 import { button, download, h, icon, iconButton, pickFiles, safeFileName, uid } from './dom';
+import { Thumbnails } from './thumbnails';
 
 interface PresetEntry {
   readonly name: string;
@@ -23,9 +24,20 @@ export class PresetsTab {
   readonly element = h('div', { class: 'tab-content' });
   private user: UserPreset[] = loadUserPresets();
   private current = -1;
+  private readonly thumbnails = new Thumbnails();
+  private shown = false;
+  private pending: (() => void)[] = [];
 
   constructor(private readonly app: AppContext) {
     this.render();
+  }
+
+  /** Previews are only rendered once the tab is actually visible. */
+  onShow(): void {
+    if (this.shown) return;
+    this.shown = true;
+    for (const request of this.pending) request();
+    this.pending = [];
   }
 
   /** Built-in presets first, then the user's own; used by the N / Shift+N shortcuts. */
@@ -50,6 +62,14 @@ export class PresetsTab {
     });
   }
 
+  private thumb(key: string, scene: () => Scene, className: string): HTMLCanvasElement {
+    const canvas = h('canvas', { class: className, 'aria-hidden': 'true', width: 320, height: 180 });
+    const request = () => this.thumbnails.request(key, scene, canvas);
+    if (this.shown) request();
+    else this.pending.push(request);
+    return canvas;
+  }
+
   private persist(): boolean {
     if (storeUserPresets(this.user)) return true;
     this.app.toaster.error('Presets konnten im Browser nicht gespeichert werden (Speicher voll oder gesperrt).');
@@ -57,16 +77,21 @@ export class PresetsTab {
   }
 
   private render(): void {
-    const builtIn = h('ul', { class: 'preset-grid' });
+    this.pending = [];
+    const gallery = h('ul', { class: 'preset-gallery' });
     BUILT_IN_PRESETS.forEach((preset, index) => {
-      builtIn.append(
+      gallery.append(
         h(
           'li',
           {},
-          button(preset.name, () => {
-            this.current = index;
-            this.load(sanitizeScene(preset.scene), preset.name);
-          }, { class: 'preset-button' }),
+          button(
+            [this.thumb(`builtin:${preset.name}`, () => sanitizeScene(preset.scene), 'preset-thumb'), h('span', { class: 'preset-label' }, preset.name)],
+            () => {
+              this.current = index;
+              this.load(sanitizeScene(preset.scene), preset.name);
+            },
+            { class: 'preset-card', 'aria-label': `Vorlage ${preset.name} laden` },
+          ),
         ),
       );
     });
@@ -84,7 +109,7 @@ export class PresetsTab {
       'form',
       { class: 'save-form' },
       h('label', { for: nameId }, 'Aktuelle Szene speichern als'),
-      h('div', { class: 'inline-field' }, nameInput, h('button', { type: 'submit', class: 'btn' }, 'Speichern')),
+      h('div', { class: 'inline-field' }, nameInput, h('button', { type: 'submit', class: 'btn btn-primary' }, 'Speichern')),
     );
     form.addEventListener('submit', (event) => {
       event.preventDefault();
@@ -100,10 +125,14 @@ export class PresetsTab {
         h(
           'li',
           { class: 'user-preset' },
-          button(preset.name, () => {
-            this.current = BUILT_IN_PRESETS.length + index;
-            this.load(cloneScene(preset.scene), preset.name);
-          }, { class: 'preset-name', title: `„${preset.name}“ laden` }),
+          button(
+            [this.thumb(`user:${preset.name}`, () => cloneScene(preset.scene), 'user-thumb'), h('span', { class: 'preset-name-text' }, preset.name)],
+            () => {
+              this.current = BUILT_IN_PRESETS.length + index;
+              this.load(cloneScene(preset.scene), preset.name);
+            },
+            { class: 'preset-name', title: `„${preset.name}“ laden` },
+          ),
           iconButton('download', `„${preset.name}“ als Datei exportieren`, () => this.exportFile(preset.name, preset.scene)),
           iconButton('trash', `„${preset.name}“ löschen`, () => this.remove(index)),
         ),
@@ -112,7 +141,7 @@ export class PresetsTab {
 
     this.element.replaceChildren(
       h('h2', { class: 'section-title' }, 'Vorlagen'),
-      builtIn,
+      gallery,
       h('h2', { class: 'section-title' }, 'Eigene Presets'),
       form,
       own,
@@ -120,9 +149,7 @@ export class PresetsTab {
       h(
         'div',
         { class: 'button-row' },
-        button([icon('download'), 'Szene exportieren'], () => this.exportFile('Meine Szene', this.app.store.scene), {
-          class: 'btn',
-        }),
+        button([icon('download'), 'Szene exportieren'], () => this.exportFile('Meine Szene', this.app.store.scene), { class: 'btn' }),
         button([icon('upload'), 'Preset importieren…'], () => void this.importFile(), { class: 'btn' }),
       ),
       h('p', { class: 'hint' }, 'Presets sind kleine JSON-Dateien. Bilder sind darin nicht enthalten.'),
@@ -146,9 +173,8 @@ export class PresetsTab {
       }
       this.user.push(preset);
     }
-    if (this.persist()) {
-      this.app.toaster.show(existing >= 0 ? `„${name}“ aktualisiert.` : `„${name}“ gespeichert.`);
-    }
+    this.thumbnails.invalidate(`user:${name}`);
+    if (this.persist()) this.app.toaster.show(existing >= 0 ? `„${name}“ aktualisiert.` : `„${name}“ gespeichert.`);
     this.render();
   }
 
@@ -176,18 +202,22 @@ export class PresetsTab {
     const [file] = await pickFiles('.json,application/json');
     if (!file) return;
     try {
-      const { preset, droppedLayers } = await readPresetFile(file);
+      const { preset: imported, droppedLayers } = await readPresetFile(file);
       if (this.user.length >= MAX_PRESETS) {
         this.app.toaster.error(`Höchstens ${MAX_PRESETS} eigene Presets. Lösche zuerst ein altes.`);
         return;
       }
+      let name = imported.name;
+      for (let n = 2; this.user.some((p) => p.name === name); n++) {
+        name = `${imported.name.slice(0, MAX_PRESET_NAME - 5)} (${n})`;
+      }
+      const preset = { ...imported, name };
       this.user.push(preset);
+      this.thumbnails.invalidate(`user:${preset.name}`);
       this.persist();
       this.render();
       this.load(cloneScene(preset.scene), preset.name);
-      if (droppedLayers > 0) {
-        this.app.toaster.show(`${droppedLayers} unbekannte oder überzählige Ebene(n) wurden ausgelassen.`);
-      }
+      if (droppedLayers > 0) this.app.toaster.show(`${droppedLayers} unbekannte oder überzählige Ebene(n) wurden ausgelassen.`);
     } catch (error) {
       this.app.toaster.error(messageOf(error, 'Das Preset konnte nicht importiert werden.'));
     }

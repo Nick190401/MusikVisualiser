@@ -1,7 +1,17 @@
 import { messageOf } from '../errors';
 import type { ExportResult } from '../export/exporter';
+import { snapToLoop } from '../export/loop';
 import { estimateBytes, probeDuration } from '../export/media';
-import { outputSize, settingsSchema, videoBitrate } from '../export/settings';
+import {
+  CANVAS_CROSSFADE,
+  CANVAS_FPS,
+  canvasBitrate,
+  canvasSize,
+  outputSize,
+  settingsSchema,
+  videoBitrate,
+} from '../export/settings';
+import { snapshotScene } from '../scene/scene';
 import type { AppContext } from './context';
 import { renderParams } from './controls';
 import { button, download, formatBytes, formatTime, h, safeFileName, trackTitle, uid } from './dom';
@@ -25,6 +35,16 @@ export interface ExportHooks {
   viewportRatio(): number;
 }
 
+export type ExportMode = 'video' | 'canvas';
+
+interface Plan {
+  readonly mode: ExportMode;
+  /** null: a Canvas without a track, moved by a steady demo beat. */
+  readonly file: File | null;
+  readonly from: number;
+  readonly to: number;
+}
+
 export class ExportDialog {
   private readonly dialog: HTMLDialogElement;
   private readonly titleId = uid('export-title');
@@ -46,23 +66,46 @@ export class ExportDialog {
     return this.dialog.open;
   }
 
-  async open(): Promise<void> {
+  async open(mode: ExportMode = 'video'): Promise<void> {
     if (this.isOpen) return;
     const file = this.app.engine.currentFile;
-    if (!file) {
+    if (mode === 'canvas') {
+      // Images are not stored with the scene: after a reload the cover slots are empty.
+      if (this.coverMissing()) {
+        this.app.toaster.error('Im Canvas fehlt noch das Cover. Wähle es im Tab „Canvas“.');
+        return;
+      }
+    } else if (!file) {
       this.app.toaster.show('Für den Video-Export zuerst eine Audiodatei öffnen.', {
         action: { label: 'Datei öffnen', run: () => this.app.openAudioFiles() },
       });
       return;
     }
-    const media = this.app.engine.element;
-    const duration = Number.isFinite(media.duration) ? media.duration : await probeDuration(file).catch(() => Number.NaN);
-    if (!Number.isFinite(duration) || duration <= 0) {
-      this.app.toaster.error('Die Länge der Audiodatei ist unbekannt. Warte, bis sie geladen ist, und versuche es erneut.');
-      return;
+    let duration = 0;
+    if (file) {
+      const media = this.app.engine.element;
+      duration = Number.isFinite(media.duration) ? media.duration : await probeDuration(file).catch(() => Number.NaN);
+      if (!Number.isFinite(duration) || duration <= 0) {
+        this.app.toaster.error('Die Länge der Audiodatei ist unbekannt. Warte, bis sie geladen ist, und versuche es erneut.');
+        return;
+      }
     }
-    this.renderForm(file, duration);
+    if (mode === 'canvas') {
+      // Show what will be exported: the Canvas is always vertical.
+      if (this.app.settings.aspect !== '9:16') {
+        this.app.settings.aspect = '9:16';
+        this.app.settingsChanged();
+      }
+      this.renderCanvasForm(file, duration);
+    }
+    else if (file) this.renderForm(file, duration);
     this.dialog.showModal();
+  }
+
+  private coverMissing(): boolean {
+    const { store, assets } = this.app;
+    const emptyLayer = store.scene.layers.some((layer) => layer.enabled && layer.type === 'image' && !assets.images.has(layer.id));
+    return emptyLayer || (store.scene.background.mode === 'image' && !assets.background);
   }
 
   private renderForm(file: File, duration: number): void {
@@ -142,21 +185,120 @@ export class ExportDialog {
     form.addEventListener('submit', (event) => {
       event.preventDefault();
       const { from, to } = range();
-      void this.start(file, from, to);
+      void this.start({ mode: 'video', file, from, to });
     });
     this.dialog.replaceChildren(form);
     update();
   }
 
-  private async start(file: File, from: number, to: number): Promise<void> {
+  private renderCanvasForm(file: File | null, duration: number): void {
     const { settings } = this.app;
-    const { width, height } = outputSize(settings, this.hooks.viewportRatio());
-    const container = settings.container;
-    const fileName = `${safeFileName(file.name)}-${width}x${height}.${container}`;
+    const startId = uid('start');
+    const lead = () => (settings.canvasLoop ? CANVAS_CROSSFADE : 0);
+    // The loop replays the moment just before the start, so the start needs that much room.
+    const playhead = this.app.engine.element.currentTime;
+    const initial = Math.max(lead(), Math.min(playhead > 1 ? playhead : duration * 0.3, duration - settings.canvasLength));
+    const start = h('input', { type: 'number', id: startId, min: 0, max: duration.toFixed(1), step: 0.1, value: initial.toFixed(1) });
+    const startHint = h('span', { class: 'time-hint' });
+    const startError = h('p', { class: 'field-error', hidden: true });
+    const summary = h('p', { class: 'summary' });
+    const turns = h('p', { class: 'hint', hidden: true });
+    const create = h('button', { type: 'submit', class: 'btn btn-primary' }, 'Canvas erstellen');
+
+    const update = () => {
+      const length = settings.canvasLength;
+      const from = Number(start.value);
+      let error = '';
+      if (file) {
+        const latest = duration - length;
+        if (latest < lead()) error = 'Der Song ist für diese Canvas-Länge zu kurz.';
+        else if (!Number.isFinite(from) || from < lead() - 1e-6 || from > latest + 0.05) {
+          error = `Wähle einen Start zwischen ${lead().toLocaleString('de-DE')} und ${(Math.floor(latest * 10) / 10).toLocaleString('de-DE')} Sekunden.`;
+        }
+      }
+      startHint.textContent = formatTime(from);
+      startError.hidden = error === '';
+      startError.textContent = error;
+      start.setAttribute('aria-invalid', String(error !== ''));
+      create.disabled = error !== '';
+      const { width, height } = canvasSize(settings);
+      const bytes = estimateBytes(length, canvasBitrate(width, height), false);
+      summary.textContent = `${width} × ${height} · ${CANVAS_FPS} fps · ${length.toLocaleString('de-DE')} s · ohne Ton · ca. ${formatBytes(bytes)}`;
+      turns.hidden = !settings.canvasLoop || !this.rotationsChange(length);
+    };
+    start.addEventListener('input', update);
+
+    const options = renderParams(settingsSchema, settings, {
+      only: ['canvasLength', 'canvasSize', 'canvasLoop'],
+      onChange: () => {
+        this.app.settingsChanged();
+        update();
+      },
+    });
+    turns.textContent =
+      'Für die nahtlose Schleife machen Drehungen pro Durchlauf ganze Umdrehungen: Sie laufen etwas schneller oder langsamer als in der Vorschau, sehr langsame stehen still.';
+
+    const form = h(
+      'form',
+      { class: 'export-form', method: 'dialog' },
+      h('h2', { id: this.titleId }, 'Spotify-Canvas exportieren'),
+      file
+        ? h('p', { class: 'dialog-sub' }, 'Musik: ', h('strong', {}, file.name), ` · ${formatTime(duration)}`)
+        : h('p', { class: 'dialog-sub' }, 'Ohne Song: Die Bewegung folgt einem gleichmäßigen Takt (120 BPM).'),
+      options,
+      file
+        ? h(
+            'fieldset',
+            { class: 'range-fields' },
+            h('legend', {}, 'Stelle im Song'),
+            h('div', { class: 'range-field' }, h('label', { for: startId }, 'Ab Sekunde'), start, startHint),
+            startError,
+          )
+        : null,
+      summary,
+      turns,
+      h(
+        'p',
+        { class: 'hint' },
+        'Spotify zeigt den Canvas stumm zum laufenden Song, nicht im Takt. Lade die Datei bei Spotify for Artists unter „Canvas“ hoch.',
+      ),
+      h(
+        'div',
+        { class: 'dialog-actions' },
+        button('Abbrechen', () => this.dialog.close(), { class: 'btn' }),
+        create,
+      ),
+    );
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const from = file ? Number(start.value) : 0;
+      void this.start({ mode: 'canvas', file, from, to: from + settings.canvasLength });
+    });
+    this.dialog.replaceChildren(form);
+    update();
+  }
+
+  /** Whether making rotations loop changes any speed noticeably. */
+  private rotationsChange(seconds: number): boolean {
+    const scene = this.app.store.scene;
+    const snapped = snapshotScene(scene);
+    snapToLoop(snapped, seconds);
+    const differs = (a: Record<string, unknown>, b: Record<string, unknown>) =>
+      Object.keys(a).some((key) => typeof a[key] === 'number' && Math.abs((a[key] as number) - (b[key] as number)) > 1e-6);
+    return differs(scene.effects, snapped.effects) || scene.layers.some((layer, i) => differs(layer.params, snapped.layers[i].params));
+  }
+
+  private async start(plan: Plan): Promise<void> {
+    const { settings } = this.app;
+    const canvas = plan.mode === 'canvas';
+    const { width, height } = canvas ? canvasSize(settings) : outputSize(settings, this.hooks.viewportRatio());
+    const container = canvas ? 'mp4' : settings.container;
+    const base = safeFileName(plan.file?.name ?? this.app.assets.cover?.name ?? 'canvas');
+    const fileName = canvas ? `${base}-spotify-canvas-${width}x${height}.mp4` : `${base}-${width}x${height}.${container}`;
 
     // The save dialog needs the click's user activation, so it opens before any other await.
     let writable: FileSystemWritableFileStream | undefined;
-    const picker = settings.saveToDisk ? savePicker() : undefined;
+    const picker = !canvas && settings.saveToDisk ? savePicker() : undefined;
     if (picker) {
       try {
         const handle = await picker({
@@ -177,32 +319,39 @@ export class ExportDialog {
 
     const controller = new AbortController();
     this.controller = controller;
-    const progress = this.renderProgress(width, height, () => controller.abort());
+    const progress = this.renderProgress(width, height, canvas, () => controller.abort());
     this.hooks.onStart();
     const startedAt = performance.now();
     try {
       // The encoder (and its media library) only loads when a video is actually made.
       const { exportVideo } = await import('../export/exporter');
       const result = await exportVideo({
-        file,
+        file: plan.file,
         scene: this.app.store.scene,
         width,
         height,
-        fps: Number(settings.fps),
-        bitrate: videoBitrate(settings, width, height),
+        fps: canvas ? CANVAS_FPS : Number(settings.fps),
+        bitrate: canvas ? canvasBitrate(width, height) : videoBitrate(settings, width, height),
         container,
-        start: from,
-        end: to,
-        fadeIn: settings.fadeIn,
-        fadeOut: settings.fadeOut,
-        includeAudio: settings.audio,
+        start: plan.from,
+        end: plan.to,
+        fadeIn: canvas ? 0 : settings.fadeIn,
+        fadeOut: canvas ? 0 : settings.fadeOut,
+        includeAudio: !canvas && settings.audio,
+        loopCrossfade: canvas && settings.canvasLoop ? CANVAS_CROSSFADE : 0,
+        // Spotify expects MP4 with H.264, the format every phone plays.
+        videoCodecs: canvas ? ['avc'] : undefined,
         writable,
         signal: controller.signal,
-        assets: { images: this.app.assets.images, background: this.app.assets.background, title: trackTitle(file.name) },
+        assets: {
+          images: this.app.assets.images,
+          background: this.app.assets.background,
+          title: plan.file ? trackTitle(plan.file.name) : this.app.assets.title,
+        },
         onProgress: (done, total) => progress.update(done, total, performance.now() - startedAt),
-        onPreview: (canvas) => progress.preview(canvas),
+        onPreview: (frame) => progress.preview(frame),
       });
-      this.renderDone(result, fileName, performance.now() - startedAt);
+      this.renderDone(result, fileName, canvas, performance.now() - startedAt);
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') {
         this.app.toaster.show('Export abgebrochen.');
@@ -219,7 +368,7 @@ export class ExportDialog {
     }
   }
 
-  private renderProgress(width: number, height: number, cancel: () => void) {
+  private renderProgress(width: number, height: number, canvas: boolean, cancel: () => void) {
     const scale = Math.min(360 / width, 202 / height);
     const preview = h('canvas', {
       class: 'export-preview',
@@ -235,7 +384,7 @@ export class ExportDialog {
       h(
         'div',
         { class: 'export-progress' },
-        h('h2', { id: this.titleId }, 'Video wird erstellt'),
+        h('h2', { id: this.titleId }, canvas ? 'Canvas wird erstellt' : 'Video wird erstellt'),
         preview,
         bar,
         text,
@@ -254,11 +403,11 @@ export class ExportDialog {
         const remaining = done > 0 ? ((total - done) * elapsed) / done / 1000 : 0;
         text.textContent = `Bild ${done.toLocaleString('de-DE')} von ${total.toLocaleString('de-DE')} · ${Math.floor((done / total) * 100)} % · noch etwa ${formatTime(remaining)}`;
       },
-      preview: (canvas: HTMLCanvasElement) => context?.drawImage(canvas, 0, 0, preview.width, preview.height),
+      preview: (source: HTMLCanvasElement) => context?.drawImage(source, 0, 0, preview.width, preview.height),
     };
   }
 
-  private renderDone(result: ExportResult, fileName: string, elapsed: number): void {
+  private renderDone(result: ExportResult, fileName: string, canvas: boolean, elapsed: number): void {
     const close = button('Schließen', () => this.dialog.close(), { class: 'btn btn-primary' });
     const actions = h('div', { class: 'dialog-actions' });
     let message: string;
@@ -275,8 +424,17 @@ export class ExportDialog {
       h(
         'div',
         { class: 'export-done' },
-        h('h2', { id: this.titleId }, 'Video fertig'),
+        h('h2', { id: this.titleId }, canvas ? 'Canvas fertig' : 'Video fertig'),
         h('p', {}, message),
+        canvas
+          ? h(
+              'p',
+              { class: 'hint' },
+              fileName.includes('1080x1920')
+                ? 'Hochladen kannst du ihn bei Spotify for Artists beim jeweiligen Song. Lehnt Spotify die Größe ab, exportiere mit 594 × 1056.'
+                : 'Hochladen kannst du ihn bei Spotify for Artists beim jeweiligen Song.',
+            )
+          : null,
         h('p', { class: 'hint' }, `Berechnet in ${formatTime(elapsed / 1000)}.`),
         actions,
       ),

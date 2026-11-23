@@ -1,7 +1,10 @@
 import type { LayerConfig, Scene } from './scene';
 
-/** 'params': values changed in place. 'structure': layers or the whole scene changed. */
-export type ChangeKind = 'params' | 'structure';
+/**
+ * 'params': values changed in place. 'structure': layers or the whole scene changed.
+ * 'view': only the editor presentation changed (e.g. essentials vs. all options).
+ */
+export type ChangeKind = 'params' | 'structure' | 'view';
 
 export class SceneStore extends EventTarget {
   selectedId: string | null;

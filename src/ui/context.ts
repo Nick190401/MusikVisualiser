@@ -1,6 +1,7 @@
 import type { AudioEngine } from '../audio/engine';
 import { UserFacingError } from '../errors';
 import type { Settings } from '../export/settings';
+import type { CoverColors } from '../render/coverColors';
 import type { RenderAssets } from '../render/renderer';
 import type { SceneStore } from '../scene/store';
 import type { Toaster } from './toast';
@@ -9,6 +10,8 @@ export interface Assets extends RenderAssets {
   readonly images: Map<string, ImageBitmap>;
   readonly imageNames: Map<string, string>;
   backgroundName: string | null;
+  /** The release cover for Canvas templates; like all images, kept only until reload. */
+  cover: { readonly image: ImageBitmap; readonly name: string; readonly colors: CoverColors } | null;
 }
 
 /** Shared services handed to the UI modules. */
@@ -22,6 +25,7 @@ export interface AppContext {
   /** Persists settings and applies layout-relevant ones (format, panel). */
   settingsChanged(): void;
   openAudioFiles(): void;
+  openExport(mode: 'video' | 'canvas'): void;
 }
 
 const IMAGE_TYPES = /^image\/(png|jpeg|webp|gif|avif|bmp)$/;

@@ -4,6 +4,7 @@ import { SpectrumFFT } from './fft';
 
 export const analysisSchema = defineSchema({
   gain: {
+    essential: true,
     kind: 'number',
     label: 'Verstärkung',
     group: 'Pegel',
@@ -91,6 +92,7 @@ export const analysisSchema = defineSchema({
     unit: 'ms',
   },
   beatThreshold: {
+    essential: true,
     kind: 'number',
     label: 'Beat-Schwelle',
     group: 'Beat',

@@ -105,8 +105,48 @@ export const settingsSchema = defineSchema({
       { value: 'scene', label: 'Szene' },
       { value: 'audio', label: 'Audio' },
       { value: 'presets', label: 'Presets' },
+      { value: 'canvas', label: 'Canvas' },
     ],
     default: 'layers',
+  },
+  detail: {
+    kind: 'select',
+    label: 'Umfang',
+    group: 'Ansicht',
+    options: [
+      { value: 'basic', label: 'Wichtiges' },
+      { value: 'all', label: 'Alle Optionen' },
+    ],
+    default: 'basic',
+  },
+  canvasLength: {
+    kind: 'number',
+    label: 'Länge',
+    group: 'Canvas',
+    min: 3,
+    max: 8,
+    step: 0.5,
+    default: 8,
+    unit: 's',
+    hint: 'Spotify erlaubt 3 bis 8 Sekunden.',
+  },
+  canvasSize: {
+    kind: 'select',
+    label: 'Größe',
+    group: 'Canvas',
+    options: [
+      { value: '594x1056', label: '594 × 1056' },
+      { value: '1080x1920', label: '1080 × 1920' },
+    ],
+    default: '594x1056',
+    hint: 'Spotifys Hilfe nennt 720 bis 1080 Pixel Höhe, dazu passt 594 × 1056. Viele Anleitungen empfehlen das schärfere 1080 × 1920 – lehnt Spotify es ab, nimm die kleinere Größe.',
+  },
+  canvasLoop: {
+    kind: 'boolean',
+    label: 'Nahtlose Schleife',
+    group: 'Canvas',
+    default: true,
+    hint: 'Das Ende blendet in den Anfang über, sodass beim Wiederholen kein Sprung entsteht.',
   },
 });
 
@@ -141,6 +181,21 @@ export function outputSize(settings: Settings, viewportRatio: number): { width: 
   const ratio = aspectRatio(settings.aspect, viewportRatio);
   const short = Number(settings.resolution);
   return ratio >= 1 ? { width: even(short * ratio), height: even(short) } : { width: even(short), height: even(short / ratio) };
+}
+
+/** Spotify Canvas: vertical 9:16, 3–8 s, MP4. H.264 at 30 fps, without sound. */
+export const CANVAS_FPS = 30;
+/** Seconds over which the end of a Canvas blends into its start. */
+export const CANVAS_CROSSFADE = 1;
+const MAX_CANVAS_BITRATE = 8_000_000;
+
+export function canvasSize(settings: Settings): { width: number; height: number } {
+  return settings.canvasSize === '1080x1920' ? { width: 1080, height: 1920 } : { width: 594, height: 1056 };
+}
+
+/** Generous for detail, capped so even 8 s at 1080 × 1920 stay around 8 MB. */
+export function canvasBitrate(width: number, height: number): number {
+  return Math.min(MAX_CANVAS_BITRATE, Math.round(0.15 * width * height * CANVAS_FPS));
 }
 
 export function videoBitrate(settings: Settings, width: number, height: number): number {

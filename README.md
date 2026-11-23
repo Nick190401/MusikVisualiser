@@ -28,7 +28,7 @@ System-Audio und das direkte Speichern großer Videos auf die Festplatte.
 **Ebenen** – beliebig kombinierbar (bis zu 12), jede mit eigener Deckkraft, eigenem
 Mischmodus, Position, Größe, Drehung, Beat- und Bass-Puls sowie Animation (Eigendrehung,
 Kreisbahn, Schweben). „Über allen Effekten“ hält Titel und Logos frei von Spiegelung,
-Spuren und Glühen.
+Spuren, Glühen und Filtern.
 - Spektrum-Balken (Anzahl, Ausrichtung, Spiegelung, Spitzen, Frequenzbereich …)
 - Kreis-Spektrum (Balken, Linie, Fläche oder Punkte; Rotation, Bass-Puls)
 - Wellenform (Linie, gespiegelte Fläche oder Kreis; stabilisiert wie ein Oszilloskop)
@@ -46,21 +46,50 @@ Spuren und Glühen.
   Formwandel und Linien, die mit dem Ton vibrieren
 - Landschaft aus dem Spektrum-Verlauf: Kammlinien oder perspektivische Gitter-Landschaft
 - Text, z. B. der Songtitel über den Platzhalter `{titel}`
-- Bild / Logo (z. B. Cover-Art, rund ausgeschnitten, pulsierend)
+- Bild / Logo (z. B. Cover-Art: rund, abgerundet oder als Etikett einer drehenden
+  Schallplatte, mit Schatten, Schein und Bass-Puls)
 
-Farben: einfarbig, Verlauf oder Regenbogen, jeweils mit Farbrotation. Jede Ebene lässt
-sich duplizieren, umsortieren, ausblenden, zurücksetzen oder per „Zufällig“ neu würfeln.
+Farben: einfarbig, Verlauf oder Regenbogen, jeweils mit Farbrotation, dazu fertige
+Farbpaletten mit einem Klick. Jede Ebene lässt sich duplizieren, umsortieren, ausblenden,
+zurücksetzen oder per „Zufällig“ neu würfeln. Neue Ebenen kommen aus einer Auswahl mit
+Kategorien und Kurzbeschreibung.
 
-**Szene**: Hintergrund (Farbe, Verlauf, Bild mit Weichzeichner und Beat-Zoom),
-Nachleuchten mit Sog und Drall, Symmetrie (Kaleidoskop mit 2–16 Segmenten, gespiegelt,
-ausrichtbar, mit drehendem Bild darunter), Glühen, Vignette, Beat-Wackeln und Beat-Blitz
-(höchstens drei Blitze pro Sekunde; bei „Bewegung reduzieren“ im System automatisch aus).
+**Szene**
+- Hintergrund: Farbe, Verlauf, Bild (mit Weichzeichner und Beat-Zoom) oder animiert –
+  Nebel, Polarlicht, Plasma und Wellen, mit Tempo, Detail, Leuchtkraft und Bass-Reaktion
+- Nachleuchten mit Sog und Drall, Symmetrie (Kaleidoskop mit 2–16 Segmenten, gespiegelt,
+  ausrichtbar, mit drehendem Bild darunter), Glühen, Vignette
+- Filter-Looks mit einem Klick (Film, Retro-TV, Schwarzweiß, Traum, Poster, 8-Bit, Glitch)
+  oder einzeln: Sättigung, Kontrast, Helligkeit, Farbton und Farbwandel; Filmkorn,
+  Bildzeilen, Röhrenwölbung, Verpixeln, Farbstufen; Farbsaum und Wabern
+- Beat-Effekte: Wackeln, Blitz (höchstens drei pro Sekunde), Zoom-Schub, RGB-Versatz und
+  Glitch. Bei „Bewegung reduzieren“ im System sind sie in der Vorschau aus.
+
+Animierte Hintergründe und Filter laufen über WebGL 2. Ohne WebGL erscheint ein einfacher
+Verlauf und die Filter wirken nicht; alles andere funktioniert weiter.
+
+**Bedienung**: „Wichtiges“ zeigt pro Ebene und Szene nur die zentralen Regler, „Alle
+Optionen“ alles. Jeder geänderte Regler hat einen eigenen Zurücksetzen-Knopf, Paletten,
+Looks und Zufallswerte lassen sich rückgängig machen.
 
 **Audio-Analyse**: Verstärkung, Dynamikbereich, Höhenanhebung, Frequenzauflösung,
 Glättung, Anstieg/Abfall und Beat-Schwelle – mit Live-Pegelanzeige zum Einstellen.
 
-**Presets**: 18 Vorlagen, eigene Presets im Browser speichern, als JSON-Datei exportieren
-und importieren. Bilder sind nicht Teil von Presets.
+**Presets**: 23 Vorlagen mit Vorschaubild, eigene Presets im Browser speichern, als
+JSON-Datei exportieren und importieren. Bilder sind nicht Teil von Presets.
+
+**Spotify Canvas** (Tab „Canvas“)
+- Cover wählen oder ins Fenster ziehen, während der Tab offen ist. Die Farben werden
+  automatisch aus dem Cover gelesen.
+- Fünf Hochformat-Vorlagen rund ums Cover: Cover im Licht, Schallplatte, Polarlicht,
+  Kaleidoskop, Röhrenfernseher. Danach ist alles wie gewohnt anpassbar.
+- Export als 9:16-MP4 (H.264, 30 fps, ohne Ton), 3–8 Sekunden, in 594 × 1056 (Spotifys
+  Hilfe nennt 720–1080 px Höhe) oder 1080 × 1920. Ob Spotify die größere Variante annimmt,
+  zeigt nur der Upload.
+- Nahtlose Schleife: Das Ende blendet in eine exakte Wiederholung der Momente vor dem
+  Start über. Drehungen machen dafür ganze Umdrehungen pro Durchlauf.
+- Ohne geöffneten Song folgt die Bewegung einem gleichmäßigen Takt (120 BPM).
+- Gestrichelte Linien in der Vorschau zeigen, wo sehr lange Handys den Rand abschneiden.
 
 **Video-Export**
 - Bildformate 16:9, 9:16, 1:1, 4:5, 21:9 oder Fenstergröße; die Vorschau zeigt den
@@ -92,7 +121,8 @@ und importieren. Bilder sind nicht Teil von Presets.
 src/
   audio/    Audioquellen (engine), FFT und Analyse, Beat-Erkennung
   layers/   Ebenen-Typen; jeder Typ = Parameter-Schema + Zeichenfunktion
-  render/   Render-Pipeline (Hintergrund, Ebenen, Nachleuchten, Glühen, Effekte)
+  render/   Render-Pipeline (Hintergrund, Ebenen, Nachleuchten, Glühen, Effekte) und
+            WebGL-Stufe für animierte Hintergründe und Filter
   scene/    Szene, Presets, Speicherung, Validierung
   export/   Export-Einstellungen und Offline-Encoder (mediabunny, lazy geladen)
   params/   Parameter-Schemas, Validierung, Zufallswerte

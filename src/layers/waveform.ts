@@ -5,12 +5,13 @@ import { defineLayer } from './types';
 
 const schema = defineSchema({
   style: {
+    essential: true,
     kind: 'select',
     label: 'Stil',
     group: 'Welle',
     options: [
       { value: 'line', label: 'Linie' },
-      { value: 'mirror', label: 'Gespiegelte Fläche' },
+      { value: 'mirror', label: 'Spiegel' },
       { value: 'circle', label: 'Kreis' },
     ],
     default: 'line',
@@ -27,6 +28,7 @@ const schema = defineSchema({
     hint: 'Wie viel Zeit die Welle zeigt.',
   },
   amplitude: {
+    essential: true,
     kind: 'number',
     label: 'Ausschlag',
     group: 'Welle',
@@ -71,6 +73,7 @@ const schema = defineSchema({
     showIf: { key: 'style', values: ['circle'] },
   },
   lineWidth: {
+    essential: true,
     kind: 'number',
     label: 'Linienstärke',
     group: 'Welle',

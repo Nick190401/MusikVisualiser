@@ -23,6 +23,8 @@ export interface DrawContext {
   readonly image: ImageBitmap | null;
   /** Title of the current track, for text placeholders. */
   readonly title: string;
+  /** The renderer's seeded random source; layers must not use any other randomness. */
+  readonly random: () => number;
 }
 
 export interface LayerRenderer<P> {

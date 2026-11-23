@@ -11,6 +11,7 @@ const BLEND_OPTIONS = [
 
 export const colorSchema = defineSchema({
   colorMode: {
+    essential: true,
     kind: 'select',
     label: 'Farbmodus',
     group: 'Farbe',
@@ -21,8 +22,9 @@ export const colorSchema = defineSchema({
     ],
     default: 'gradient',
   },
-  color1: { kind: 'color', label: 'Farbe 1', group: 'Farbe', default: '#38bdf8' },
+  color1: { kind: 'color', label: 'Farbe 1', group: 'Farbe', default: '#38bdf8', essential: true },
   color2: {
+    essential: true,
     kind: 'color',
     label: 'Farbe 2',
     group: 'Farbe',
@@ -43,6 +45,7 @@ export const colorSchema = defineSchema({
 
 export const commonSchema = defineSchema({
   opacity: {
+    essential: true,
     kind: 'number',
     label: 'Deckkraft',
     group: 'Darstellung',
@@ -86,9 +89,10 @@ export const commonSchema = defineSchema({
     group: 'Darstellung',
     default: false,
     fixed: true,
-    hint: 'Nicht gespiegelt, ohne Spuren und ohne Glühen – gut für Titel und Logos.',
+    hint: 'Nicht gespiegelt, ohne Spuren, Glühen und Filter – gut für Titel und Logos.',
   },
   x: {
+    essential: true,
     kind: 'number',
     label: 'Position X',
     group: 'Position',
@@ -100,6 +104,7 @@ export const commonSchema = defineSchema({
     fixed: true,
   },
   y: {
+    essential: true,
     kind: 'number',
     label: 'Position Y',
     group: 'Position',
@@ -111,6 +116,7 @@ export const commonSchema = defineSchema({
     fixed: true,
   },
   scale: {
+    essential: true,
     kind: 'number',
     label: 'Größe',
     group: 'Position',

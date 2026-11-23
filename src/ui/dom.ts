@@ -55,12 +55,28 @@ const ICONS = {
   music: { d: 'M9 18V5.5l11-2V16M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z' },
   film: { d: 'M4 4h16v16H4zM8 4v16M16 4v16M4 8h4M4 12h4M4 16h4M16 8h4M16 12h4M16 16h4' },
   image: { d: 'M4 5h16v14H4zM4 16l5-5 4 4 2.5-2.5L20 17M15 9.5h.01' },
+  phone: { d: 'M8 2.5h8a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2zM10.5 18.5h3' },
+  eye: { d: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z' },
+  layers: { d: 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5M3 17.5l9 5 9-5' },
+  sun: { d: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4' },
+  wave: { d: 'M2 12h2l2-5 3 10 3-14 3 16 3-11 2 4h2' },
+  grid: { d: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z' },
+  bars: { d: 'M5 20v-7M9.5 20V6M14 20v-9M18.5 20V9' },
+  radial: { d: 'M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22M4.9 4.9l2.5 2.5M16.6 16.6l2.5 2.5M4.9 19.1l2.5-2.5M16.6 7.4l2.5-2.5' },
+  waveform: { d: 'M2 12c1.5 0 1.5-6 3-6s1.5 12 3 12 1.5-14 3-14 1.5 16 3 16 1.5-12 3-12 1.5 6 3 6' },
+  particles: { d: 'M5 7h.01M10 4h.01M17 6h.01M7 13h.01M13 11h.01M19 13h.01M5 19h.01M11 18h.01M17 19h.01', width: 3 },
+  rings: { d: 'M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z' },
+  geometry: { d: 'M12 3l8.5 5v8L12 21l-8.5-5V8zM12 8.5l3.5 6h-7z' },
+  solid: { d: 'M12 2.5l8.5 4.75v9.5L12 21.5l-8.5-4.75v-9.5zM3.5 7.25L12 12l8.5-4.75M12 12v9.5' },
+  curves: { d: 'M3 12c0-3.5 2.5-5.5 4.5-5.5S11 8.5 12 12s2.5 5.5 4.5 5.5S21 15.5 21 12s-2.5-5.5-4.5-5.5S13 8.5 12 12s-2.5 5.5-4.5 5.5S3 15.5 3 12z' },
+  landscape: { d: 'M2 18l6-7 4 4 3-3 7 6M2 21h20' },
+  text: { d: 'M5 7V5h14v2M12 5v14M9 19h6' },
 } as const;
 
 export type IconName = keyof typeof ICONS;
 
 export function icon(name: IconName): SVGSVGElement {
-  const def: { d: string; fill?: boolean } = ICONS[name];
+  const def: { d: string; fill?: boolean; width?: number } = ICONS[name];
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('aria-hidden', 'true');
@@ -73,7 +89,7 @@ export function icon(name: IconName): SVGSVGElement {
   } else {
     path.setAttribute('fill', 'none');
     path.setAttribute('stroke', 'currentColor');
-    path.setAttribute('stroke-width', '2');
+    path.setAttribute('stroke-width', String(def.width ?? 2));
     path.setAttribute('stroke-linecap', 'round');
     path.setAttribute('stroke-linejoin', 'round');
   }

@@ -1,7 +1,28 @@
 import { describe, expect, test } from 'vitest';
 import { defaultParams } from '../params/schema';
 import { fadeGain } from './media';
-import { outputSize, settingsSchema, videoBitrate } from './settings';
+import { canvasBitrate, canvasSize, outputSize, settingsSchema, videoBitrate } from './settings';
+
+describe('Spotify Canvas', () => {
+  test.each(settingsSchema.canvasSize.options.map((o) => o.value))('%s is exactly 9:16 with even sides', (value) => {
+    const { width, height } = canvasSize({ ...defaultParams(settingsSchema), canvasSize: value });
+    expect(width * 16).toBe(height * 9);
+    expect(width % 2 + (height % 2)).toBe(0);
+    expect(`${width}x${height}`).toBe(value);
+  });
+
+  test('the default meets the height Spotify names (720–1080 px)', () => {
+    const { height } = canvasSize(defaultParams(settingsSchema));
+    expect(height).toBeGreaterThanOrEqual(720);
+    expect(height).toBeLessThanOrEqual(1080);
+  });
+
+  test('length stays within 3–8 s and 8 s stay below about 8 MB', () => {
+    expect(settingsSchema.canvasLength.min).toBe(3);
+    expect(settingsSchema.canvasLength.max).toBe(8);
+    expect((canvasBitrate(1080, 1920) * 8) / 8 / 1e6).toBeLessThanOrEqual(8);
+  });
+});
 
 describe('outputSize', () => {
   const aspects = settingsSchema.aspect.options.map((o) => o.value);
