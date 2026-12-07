@@ -151,11 +151,11 @@ JSON-Datei exportieren und importieren. Bilder sind nicht Teil von Looks.
   Takt, nach Klang (große Objekte folgen dem Bass, kleine den Höhen) oder alle mit dem Bass,
   den Mitten oder den Höhen. „Wandern“ reicht das Licht ohne Musik in einstellbarem Tempo
   von Objekt zu Objekt weiter, etwa für einen Spotify Canvas.
-- Vier Stile: Leuchten (das Objekt kommt aus der Abdunklung zurück, hellt auf und bekommt
+- Vier Stile: Strahlen (das Objekt kommt aus der Abdunklung zurück, hellt auf und bekommt
   einen Lichthof), Neon (eine leuchtende Linie zieht den Umriss nach und bleibt zwischen den
-  Beats schwach an), Färben (das Objekt nimmt die Lichtfarbe an) und Springen (es springt
-  kurz nach vorn, mit weichem Schatten). Lichtfarbe aus dem Bild (jedes Objekt in seiner
-  eigenen Farbe), eine eigene Farbe oder Regenbogen.
+  Beats schwach an), Färben (das Objekt nimmt die Lichtfarbe an) und Springen (Dinge springen
+  kurz nach vorn, mit weichem Schatten; Flächen strahlen). Lichtfarbe aus dem Bild (jedes
+  Objekt in seiner eigenen Farbe), eine eigene Farbe oder Regenbogen.
 - Einstellbar: Aufhellen, Lichthof, Nachglühen, Linienstärke, Sprung, nur Dinge oder nur
   Flächen, höchstens wie viele Objekte (die größten zuerst). Große Flächen leuchten
   gedämpft, damit nicht das ganze Bild blitzt; wo zwei Objekte aneinanderstoßen, zieht nur

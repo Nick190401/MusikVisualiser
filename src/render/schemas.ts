@@ -199,13 +199,13 @@ export const backgroundSchema = defineSchema({
     label: 'Stil',
     group: 'Objekt-Licht',
     options: [
-      { value: 'glow', label: 'Leuchten' },
+      { value: 'glow', label: 'Strahlen' },
       { value: 'neon', label: 'Neon' },
       { value: 'tint', label: 'Färben' },
       { value: 'pop', label: 'Springen' },
     ],
     default: 'glow',
-    hint: 'Leuchten: das Objekt hellt auf. Neon: eine leuchtende Linie zieht seinen Umriss nach. Färben: es nimmt die Lichtfarbe an. Springen: es springt kurz nach vorn.',
+    hint: 'Strahlen: das Objekt hellt auf und bekommt einen Lichthof. Neon: eine leuchtende Linie zieht seinen Umriss nach. Färben: es nimmt die Lichtfarbe an. Springen: Dinge springen kurz nach vorn, Flächen strahlen.',
     showIf: { key: 'mode', values: ['image'] },
   },
   objectColorMode: {

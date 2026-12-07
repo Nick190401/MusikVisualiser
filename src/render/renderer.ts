@@ -322,7 +322,9 @@ export class Renderer {
       const color = this.lightColor(bg, entry, slot, time);
       if (bg.objectStyle === 'neon') this.drawNeon(bg, found, entry.index, picture, light, color ?? parseHex(object.tone));
       else if (bg.objectStyle === 'tint') this.drawTint(bg, object, picture, light, color ?? parseHex(object.tone));
-      else if (bg.objectStyle === 'pop') this.drawPop(bg, object, picture, light, color);
+      // Only things jump: a large area such as the sky lights too softly (see the area caps) to
+      // cover its own enlarged copy, which would show the picture twice.
+      else if (bg.objectStyle === 'pop' && object.thing) this.drawPop(bg, object, picture, light, color);
       else this.drawGlow(bg, object, picture, light, color);
       ctx.globalCompositeOperation = 'source-over';
     });
