@@ -1,6 +1,8 @@
 import type { AudioEngine } from '../audio/engine';
 import { UserFacingError } from '../errors';
 import type { Settings } from '../export/settings';
+import type { LyricsLibrary } from '../lyrics/store';
+import type { ObjectFinder } from '../objects/finder';
 import type { CoverColors } from '../render/coverColors';
 import type { RenderAssets } from '../render/renderer';
 import type { SceneStore } from '../scene/store';
@@ -26,6 +28,14 @@ export interface AppContext {
   settingsChanged(): void;
   openAudioFiles(): void;
   openExport(mode: 'video' | 'canvas'): void;
+  /** Stored lyrics of all tracks. */
+  readonly lyrics: LyricsLibrary;
+  /** Opens the lyrics editor for the current track. */
+  openLyrics(): void;
+  /** Call after the current track's lyrics changed, so the preview follows. */
+  lyricsChanged(): void;
+  /** Finds the objects in background pictures for the object light. */
+  readonly objectFinder: ObjectFinder;
 }
 
 const IMAGE_TYPES = /^image\/(png|jpeg|webp|gif|avif|bmp)$/;

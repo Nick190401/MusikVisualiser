@@ -31,7 +31,13 @@ export interface ThumbnailOptions {
  */
 export class Thumbnails {
   private renderer: Renderer | null = null;
-  private readonly slots = { images: new Map<string, ImageBitmap>(), background: null as ImageBitmap | null, title: 'Songtitel' };
+  private readonly slots = {
+    images: new Map<string, ImageBitmap>(),
+    background: null as ImageBitmap | null,
+    title: 'Songtitel',
+    lyrics: null,
+    objects: new WeakMap(),
+  };
   private readonly cache = new Map<string, HTMLCanvasElement>();
   private readonly queue: Job[] = [];
   private scheduled = false;

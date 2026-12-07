@@ -3,6 +3,9 @@ import type { CommonValues } from '../layers/common';
 import { layerTypes } from '../layers/registry';
 import type { LayerParams, LayerRenderer, Viewport } from '../layers/types';
 import { css, mix, parseHex } from '../params/color';
+import type { TimedLine } from '../lyrics/text';
+import type { PictureObjects } from '../objects/detect';
+import { objectLights } from '../objects/light';
 import type { LayerConfig, Scene } from '../scene/scene';
 import { GlStage } from './gl';
 import { createRandom, randomSeed } from './random';
@@ -15,6 +18,10 @@ import {
 } from './schemas';
 
 const BLOOM_SCALE = 0.25;
+// Objects up to this share of the picture get the full extra brightness and glow.
+const OBJECT_FULL_AREA = 0.15;
+// How fast a lit object fades after its beat, like the beat detector's own pulse.
+const OBJECT_PULSE_DECAY = 0.14;
 // Procedural backgrounds are smooth, so half resolution looks the same at a quarter of the cost.
 const SHADER_SCALE = 0.5;
 // A glitch is a burst of about 0.15 s (decay to the cut-off below), at most 3 per second.
@@ -32,6 +39,10 @@ export interface RenderAssets {
   background: ImageBitmap | null;
   /** Title of the current track for text placeholders. */
   title: string;
+  /** Timed lyrics of the current track (offset applied), for lyrics layers. */
+  lyrics: readonly TimedLine[] | null;
+  /** Objects found in pictures, by picture, for the background's object light. */
+  readonly objects: WeakMap<ImageBitmap, PictureObjects>;
 }
 
 interface Surface {
@@ -85,6 +96,9 @@ export class Renderer {
   private readonly random: () => number;
   private flashAlpha = 0;
   private lastFlash = Number.NEGATIVE_INFINITY;
+  private objectFlashAt = Number.NEGATIVE_INFINITY;
+  private objectFlashes = 0;
+  private trackTime: number | null = null;
   private glitchAlpha = 0;
   private lastGlitch = Number.NEGATIVE_INFINITY;
   private shaderTime = 0;
@@ -139,12 +153,14 @@ export class Renderer {
     }
   }
 
-  render(scene: Scene, frame: AudioFrame, time: number, dt: number): void {
+  /** `trackTime`: position in the current track in seconds; null for live input. */
+  render(scene: Scene, frame: AudioFrame, time: number, dt: number, trackTime: number | null = null): void {
+    this.trackTime = trackTime;
     const { ctx } = this.main;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
-    this.drawBackground(scene.background, frame, dt);
+    this.drawBackground(scene.background, frame, time, dt);
     this.prepareLayerBuffer(scene.effects, dt);
     this.drawLayers(scene, frame, time, dt);
     this.applySymmetry(scene.effects, time);
@@ -172,14 +188,14 @@ export class Renderer {
     return this.stage?.available ? this.stage : null;
   }
 
-  private drawBackground(bg: BackgroundSettings, frame: AudioFrame, dt: number): void {
+  private drawBackground(bg: BackgroundSettings, frame: AudioFrame, time: number, dt: number): void {
     const { ctx } = this.main;
     const { width: w, height: h } = this.view;
     const shader = SHADER_BACKGROUNDS.get(bg.mode);
     if (shader !== undefined && this.drawShaderBackground(bg, shader, frame, dt)) {
       // Drawn by WebGL; without it the shader modes fall back to the radial gradient below.
     } else if (bg.mode === 'image' && this.assets.background) {
-      this.drawImageBackground(bg, frame);
+      this.drawImageBackground(bg, frame, time);
     } else if (bg.mode === 'linear') {
       const gradient = ctx.createLinearGradient(0, 0, 0, h);
       gradient.addColorStop(0, bg.color1);
@@ -234,7 +250,7 @@ export class Renderer {
     return true;
   }
 
-  private drawImageBackground(bg: BackgroundSettings, frame: AudioFrame): void {
+  private drawImageBackground(bg: BackgroundSettings, frame: AudioFrame, time: number): void {
     const { ctx } = this.main;
     const { width: w, height: h } = this.view;
     const image = this.blurredImage(this.assets.background as ImageBitmap, bg.imageBlur);
@@ -251,6 +267,50 @@ export class Renderer {
       ctx.fillRect(0, 0, w, h);
       ctx.globalAlpha = 1;
     }
+    const found = this.assets.objects.get(this.assets.background as ImageBitmap);
+    // Like the beat flash, the flashing objects stay still for people who reduce motion.
+    if (found && bg.objectMode !== 'off' && !this.reducedMotion) this.drawObjectLights(bg, frame, time, found, (w - dw) / 2, (h - dh) / 2, dw, dh);
+  }
+
+  /**
+   * Lights the objects found in the background picture with the music: a lit object comes
+   * back from the dimming, brightens beyond it and gets a glow.
+   */
+  private drawObjectLights(bg: BackgroundSettings, frame: AudioFrame, time: number, found: PictureObjects, x: number, y: number, dw: number, dh: number): void {
+    // Beats light objects at most three times a second, held to the same limit as the flash.
+    if (frame.beat && time - this.objectFlashAt >= FLASH_MIN_INTERVAL) {
+      this.objectFlashAt = time;
+      this.objectFlashes++;
+    }
+    const pulse = Math.exp(-Math.max(0, time - this.objectFlashAt) / OBJECT_PULSE_DECAY);
+    const objects = found.objects
+      .filter((object) => (bg.objectKinds === 'things' ? object.thing : bg.objectKinds === 'areas' ? !object.thing : true))
+      .slice(0, bg.objectCount);
+    const beat = { beatCount: this.objectFlashes, beatPulse: pulse, bass: frame.bass, mid: frame.mid, treble: frame.treble };
+    const lights = objectLights(bg.objectMode, beat, objects.map((object) => object.area), bg.objectAfterglow);
+    const { ctx } = this.main;
+    objects.forEach((object, i) => {
+      const light = lights[i];
+      if (light < 0.004) return;
+      const { box, glowBox } = object;
+      const place = (b: typeof box) => [x + b.x * dw, y + b.y * dh, b.w * dw, b.h * dh] as const;
+      ctx.globalAlpha = light;
+      ctx.drawImage(object.cutout, ...place(box));
+      // "screen" brightens without blowing bright areas out to white; large areas such as a road
+      // or the sky get less of it, so they shimmer instead of flashing the whole picture.
+      const size = Math.min(1, OBJECT_FULL_AREA / object.area);
+      ctx.globalCompositeOperation = 'screen';
+      if (bg.objectBoost > 0) {
+        ctx.globalAlpha = Math.min(1, light * bg.objectBoost * size);
+        ctx.drawImage(object.cutout, ...place(box));
+      }
+      if (bg.objectGlow > 0) {
+        ctx.globalAlpha = Math.min(1, light * bg.objectGlow * 0.7 * size);
+        ctx.drawImage(object.halo, ...place(glowBox));
+      }
+      ctx.globalCompositeOperation = 'source-over';
+    });
+    ctx.globalAlpha = 1;
   }
 
   private blurredImage(source: ImageBitmap, blur: number): ImageBitmap | HTMLCanvasElement {
@@ -353,6 +413,8 @@ export class Renderer {
           image: this.assets.images.get(layer.id) ?? null,
           title: this.assets.title,
           random: this.random,
+          trackTime: this.trackTime,
+          lyrics: this.assets.lyrics,
         },
         layer.params,
       );

@@ -10,6 +10,7 @@ import { IMAGE_ACCEPT, decodeImage, type AppContext } from './context';
 import { paletteRow, renderParams, rerender, type ExtraRow } from './controls';
 import { button, h, icon, iconButton, pickFiles, uid, type IconName } from './dom';
 import { LayersTab } from './layersTab';
+import { ObjectLightStatus } from './objectLight';
 import { PresetsTab } from './presetsTab';
 
 type TabId = Settings['tab'];
@@ -137,8 +138,10 @@ export class Panel {
 class SceneTab {
   readonly element = h('div', { class: 'tab-content' });
   private looks: [HTMLButtonElement, FilterLook][] = [];
+  private readonly objectStatus: ObjectLightStatus;
 
   constructor(private readonly app: AppContext) {
+    this.objectStatus = new ObjectLightStatus(app);
     app.store.addEventListener('change', (event) => {
       const kind = (event as CustomEvent).detail;
       if (kind === 'structure' || kind === 'view') this.render();
@@ -154,8 +157,10 @@ class SceneTab {
     const shaderOnly = { key: 'mode', values: [...SHADER_BACKGROUNDS.keys()] };
     const note = (text: string) => h('p', { class: 'note' }, text);
 
+    this.objectStatus.refresh();
     const backgroundExtras: ExtraRow[] = [
       { group: 'Bild', element: this.imagePicker(), showIf: { key: 'mode', values: ['image'] }, essential: true },
+      { group: 'Objekt-Licht', element: this.objectStatus.element, showIf: { key: 'mode', values: ['image'] }, essential: true, before: 'objectBoost' },
       {
         group: 'Hintergrund',
         element: paletteRow(BACKGROUND_PALETTES, (palette) =>

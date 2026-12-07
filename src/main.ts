@@ -4,6 +4,8 @@ import { AudioEngine, isAudioFile } from './audio/engine';
 import { messageOf } from './errors';
 import { aspectRatio, settingsSchema } from './export/settings';
 import { sanitizeParams } from './params/schema';
+import { LyricsLibrary, shiftedLines, trackKey } from './lyrics/store';
+import { ObjectFinder } from './objects/finder';
 import { Renderer } from './render/renderer';
 import { BUILT_IN_PRESETS } from './scene/presets';
 import { sanitizeScene } from './scene/scene';
@@ -12,6 +14,7 @@ import { SceneStore } from './scene/store';
 import { decodeImage, type AppContext, type Assets } from './ui/context';
 import { button, h, icon, pickFiles, trackTitle } from './ui/dom';
 import { ExportDialog } from './ui/exportDialog';
+import { LyricsDialog } from './ui/lyricsDialog';
 import { Panel } from './ui/panel';
 import { Toaster } from './ui/toast';
 import { Transport } from './ui/transport';
@@ -28,7 +31,24 @@ const store = new SceneStore(loadStoredScene() ?? sanitizeScene(BUILT_IN_PRESETS
 const engine = new AudioEngine();
 engine.setVolume(settings.volume);
 const toaster = new Toaster();
-const assets: Assets = { images: new Map(), imageNames: new Map(), background: null, backgroundName: null, title: '', cover: null };
+const assets: Assets = {
+  images: new Map(),
+  imageNames: new Map(),
+  background: null,
+  backgroundName: null,
+  title: '',
+  cover: null,
+  lyrics: null,
+  objects: new WeakMap(),
+};
+const lyrics = new LyricsLibrary();
+
+/** Shows the stored lyrics of the track that is playing, if any. */
+function refreshLyrics(): void {
+  const file = engine.currentFile;
+  const entry = lyrics.get(file ? trackKey(file) : null);
+  assets.lyrics = entry ? shiftedLines(entry) : null;
+}
 
 const canvas = h('canvas', { class: 'stage-canvas', role: 'img', 'aria-label': 'Musik-Visualisierung' });
 const renderer = new Renderer(canvas, assets);
@@ -62,6 +82,15 @@ const app: AppContext = {
   openExport(mode) {
     void exportDialog.open(mode);
   },
+  lyrics,
+  openLyrics() {
+    void lyricsDialog.open();
+  },
+  lyricsChanged() {
+    refreshLyrics();
+    store.changed('view');
+  },
+  objectFinder: new ObjectFinder(assets.objects),
   openAudioFiles() {
     engine.activate();
     void pickFiles(AUDIO_ACCEPT, true).then((files) => {
@@ -158,6 +187,8 @@ const exportDialog = new ExportDialog(app, {
   viewportRatio: () => stageRatio(),
 });
 
+const lyricsDialog = new LyricsDialog(app);
+
 const transport: Transport = new Transport(app, {
   useMicrophone,
   useDisplayAudio,
@@ -204,6 +235,7 @@ engine.addEventListener('change', () => {
   updateEmptyState();
   const track = engine.track;
   assets.title = track ? trackTitle(track.name) : '';
+  refreshLyrics();
 });
 engine.addEventListener('notice', (event) => toaster.show((event as CustomEvent<string>).detail));
 
@@ -363,7 +395,7 @@ function loop(now: number): void {
     frame = analyzer;
   }
   try {
-    renderer.render(store.scene, frame, time, dt);
+    renderer.render(store.scene, frame, time, dt, engine.source === 'file' ? engine.element.currentTime : null);
     if (settings.panel && settings.tab === 'canvas' && settings.aspect === '9:16') drawPhoneGuide();
     failed = false;
   } catch (error) {

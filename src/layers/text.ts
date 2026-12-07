@@ -4,13 +4,21 @@ import { colorSchema, commonSchema } from './common';
 import { defineLayer } from './types';
 
 // Installed system fonts only: the page loads no web fonts.
-const FONTS = {
+export const FONTS = {
   sans: 'system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
   serif: 'Georgia, "Times New Roman", serif',
   mono: 'ui-monospace, "Cascadia Mono", Consolas, "Courier New", monospace',
   condensed: 'Impact, "Arial Narrow", "Roboto Condensed", sans-serif',
   rounded: 'ui-rounded, "Arial Rounded MT Bold", "Segoe UI", sans-serif',
 } as const;
+
+export const FONT_OPTIONS = [
+  { value: 'sans', label: 'Ohne Serifen' },
+  { value: 'serif', label: 'Mit Serifen' },
+  { value: 'mono', label: 'Monospace' },
+  { value: 'condensed', label: 'Schmal und kräftig' },
+  { value: 'rounded', label: 'Abgerundet' },
+] as const satisfies readonly { value: keyof typeof FONTS; label: string }[];
 
 const schema = defineSchema({
   text: {
@@ -23,20 +31,7 @@ const schema = defineSchema({
     fixed: true,
     hint: '{titel} wird durch den Namen der Audiodatei ersetzt.',
   },
-  font: {
-    essential: true,
-    kind: 'select',
-    label: 'Schrift',
-    group: 'Text',
-    options: [
-      { value: 'sans', label: 'Ohne Serifen' },
-      { value: 'serif', label: 'Mit Serifen' },
-      { value: 'mono', label: 'Monospace' },
-      { value: 'condensed', label: 'Schmal und kräftig' },
-      { value: 'rounded', label: 'Abgerundet' },
-    ],
-    default: 'sans',
-  },
+  font: { essential: true, kind: 'select', label: 'Schrift', group: 'Text', options: FONT_OPTIONS, default: 'sans' },
   weight: {
     kind: 'select',
     label: 'Stärke',

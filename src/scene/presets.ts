@@ -601,4 +601,27 @@ export const BUILT_IN_PRESETS: readonly PresetDefinition[] = [
       ],
     },
   },
+  {
+    // Built on the user's own picture: the objects in it light up one after another on the beat.
+    name: 'KI-Objektlicht',
+    scene: {
+      background: {
+        mode: 'image',
+        color1: '#05060a',
+        imageDim: 0.6,
+        imageZoom: 0.02,
+        objectMode: 'cycle',
+        objectBoost: 0.7,
+        objectGlow: 1,
+        objectAfterglow: 0.45,
+      },
+      effects: { bloom: 0.5, bloomRadius: 20, vignette: 0.45 },
+      layers: [
+        {
+          type: 'particles',
+          params: { count: 160, size: 1.5, colorMode: 'solid', color1: '#fff3d6', opacity: 0.45, bassReact: 1.2 },
+        },
+      ],
+    },
+  },
 ];

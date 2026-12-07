@@ -3,6 +3,7 @@ import { curvesLayer } from './curves';
 import { geometryLayer } from './geometry';
 import { imageLayer } from './image';
 import { landscapeLayer } from './landscape';
+import { lyricsLayer } from './lyrics';
 import { particlesLayer } from './particles';
 import { radialLayer } from './radial';
 import { ringsLayer } from './rings';
@@ -23,6 +24,7 @@ export const LAYER_TYPES: readonly LayerType[] = [
   curvesLayer,
   landscapeLayer,
   textLayer,
+  lyricsLayer,
   imageLayer,
 ];
 

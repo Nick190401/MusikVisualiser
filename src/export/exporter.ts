@@ -262,7 +262,7 @@ async function encode(job: ExportJob): Promise<ExportResult> {
           (demo as DemoFrame).update(t, dt);
           frame = demo as DemoFrame;
         }
-        renderer.render(scene, frame, t, dt);
+        renderer.render(scene, frame, t, dt, audio ? start + t : null);
       },
     };
   };

@@ -1,0 +1,5 @@
+# For Apache/LiteSpeed hosts (e.g. Hostinger): correct types for files that some servers
+# send as text/plain. The app also works without this file.
+AddType text/javascript .mjs
+AddType application/wasm .wasm
+AddType application/octet-stream .onnx

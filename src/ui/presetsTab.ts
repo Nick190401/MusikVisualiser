@@ -12,6 +12,7 @@ import {
   type UserPreset,
 } from '../scene/storage';
 import type { AppContext } from './context';
+import { demoCover } from './demoCover';
 import { button, download, h, icon, iconButton, pickFiles, safeFileName, uid } from './dom';
 import { Thumbnails } from './thumbnails';
 
@@ -24,7 +25,15 @@ export class PresetsTab {
   readonly element = h('div', { class: 'tab-content' });
   private user: UserPreset[] = loadUserPresets();
   private current = -1;
-  private readonly thumbnails = new Thumbnails();
+  private demo: ImageBitmap | null = null;
+  private readonly thumbnails = new Thumbnails({
+    width: 320,
+    height: 180,
+    // Presets carry no pictures; looks built on one show a stand-in picture in their preview.
+    fill: (scene, slots) => {
+      if (scene.background.mode === 'image') slots.background = this.demo;
+    },
+  });
   private shown = false;
   private pending: (() => void)[] = [];
 
@@ -32,12 +41,19 @@ export class PresetsTab {
     this.render();
   }
 
-  /** Previews are only rendered once the tab is actually visible. */
+  /** Previews are only rendered once the tab is actually visible; the stand-in picture loads then too. */
   onShow(): void {
     if (this.shown) return;
     this.shown = true;
-    for (const request of this.pending) request();
-    this.pending = [];
+    void demoCover()
+      .then((image) => {
+        this.demo = image;
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        for (const request of this.pending) request();
+        this.pending = [];
+      });
   }
 
   /** Built-in presets first, then the user's own; used by the N / Shift+N shortcuts. */
@@ -57,7 +73,9 @@ export class PresetsTab {
 
   load(scene: Scene, name: string): void {
     const previous = this.app.store.replace(scene);
-    this.app.toaster.show(`„${name}“ geladen.`, {
+    // A look built on a picture shows nothing of it until one is chosen.
+    const needsPicture = scene.background.mode === 'image' && !this.app.assets.background;
+    this.app.toaster.show(needsPicture ? `„${name}“ geladen. Wähle im Tab „Szene“ ein Bild für den Hintergrund.` : `„${name}“ geladen.`, {
       action: { label: 'Rückgängig', run: () => this.app.store.replace(previous) },
     });
   }

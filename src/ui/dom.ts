@@ -71,6 +71,8 @@ const ICONS = {
   curves: { d: 'M3 12c0-3.5 2.5-5.5 4.5-5.5S11 8.5 12 12s2.5 5.5 4.5 5.5S21 15.5 21 12s-2.5-5.5-4.5-5.5S13 8.5 12 12s-2.5 5.5-4.5 5.5S3 15.5 3 12z' },
   landscape: { d: 'M2 18l6-7 4 4 3-3 7 6M2 21h20' },
   text: { d: 'M5 7V5h14v2M12 5v14M9 19h6' },
+  playhead: { d: 'M12 6v15M8 3h8l-4 4.5z' },
+  lyrics: { d: 'M4 6h11M4 10h11M4 14h6M17 18V8.5l4-1.5M17 18a2 2 0 1 1-4 0 2 2 0 0 1 4 0z' },
 } as const;
 
 export type IconName = keyof typeof ICONS;

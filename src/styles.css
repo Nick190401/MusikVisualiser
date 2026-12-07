@@ -1778,3 +1778,154 @@ progress {
     transition: none !important;
   }
 }
+
+/* ---------- Lyrics ---------- */
+
+.lyrics-dialog {
+  width: min(640px, calc(100vw - 32px));
+}
+
+.lyrics-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lyrics-inner .dialog-head {
+  margin-bottom: 0;
+}
+
+.lyrics-inner .hint {
+  margin: 0;
+}
+
+.lyrics-text {
+  width: 100%;
+  min-height: 170px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.lyrics-text:hover {
+  border-color: var(--text-dim);
+}
+
+.lyrics-run {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.lyrics-status {
+  display: grid;
+  gap: 6px;
+}
+
+.lyrics-status:empty {
+  display: none;
+}
+
+.lyrics-status .btn {
+  justify-self: start;
+}
+
+.lyrics-done {
+  margin: 0;
+}
+
+.lyrics-inner .lyrics-words-hint {
+  margin-bottom: 10px;
+}
+
+.lyrics-result h3 {
+  margin: 4px 0 8px;
+  color: var(--text-dim);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.lyrics-offset {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.lyrics-lines {
+  max-height: 260px;
+  margin: 10px 0 6px;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.lyrics-lines li {
+  display: grid;
+  grid-template-columns: 66px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 2px 4px 2px 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.lyrics-lines li:last-child {
+  border-bottom: 0;
+}
+
+.lyrics-time {
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lyrics-time:hover {
+  background: var(--surface-3);
+}
+
+span.lyrics-time {
+  color: var(--text-dim);
+  cursor: default;
+}
+
+.lyrics-line-text {
+  overflow: hidden;
+  font-size: 13px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.lyrics-badge {
+  padding: 1px 7px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  color: var(--text-dim);
+  font-size: 11px;
+}
+
+.lyrics-actions {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 520px) {
+  .lyrics-run {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

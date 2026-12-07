@@ -117,6 +117,8 @@ export class LayersTab {
     this.app.store.selectedId = layer.id;
     this.app.store.changed('structure');
     this.list.querySelector<HTMLElement>(`[data-id="${layer.id}"] .layer-name`)?.focus();
+    // A lyrics layer needs lyrics: ask for them right away if the track has none yet.
+    if (type === 'lyrics' && !this.app.assets.lyrics) this.app.openLyrics();
   }
 
   private move(from: number, to: number): void {
@@ -206,6 +208,7 @@ export class LayersTab {
     const extras: ExtraRow[] = [];
     const firstGroup = Object.values(type.schema)[0]?.group ?? '';
     if (type.usesImage) extras.push({ group: firstGroup, element: this.imagePicker(layer), essential: true });
+    if (layer.type === 'lyrics') extras.push({ group: firstGroup, element: this.lyricsStatus(), essential: true, before: 'style' });
     if ('color1' in type.schema && 'color2' in type.schema) {
       const palettes = paletteRow(PALETTES, (palette) =>
         replaceParams({ ...layer.params, color1: palette.colors[0], color2: palette.colors[1] }, `Palette „${palette.name}“ übernommen.`),
@@ -228,6 +231,22 @@ export class LayersTab {
         }, { class: 'link-btn' }),
       );
     }
+  }
+
+  private lyricsStatus(): HTMLElement {
+    const lines = this.app.assets.lyrics;
+    const timed = lines?.filter((line) => line.start !== null).length ?? 0;
+    const status = !this.app.engine.currentFile
+      ? 'Öffne den Song, dann kannst du seinen Text einfügen.'
+      : !lines || lines.length === 0
+        ? 'Für diesen Song gibt es noch keinen Text.'
+        : `${lines.length} Zeilen, ${timed === lines.length ? 'alle mit Zeiten' : `${timed} mit Zeiten`}.`;
+    return h(
+      'div',
+      { class: 'param file-param' },
+      h('div', { class: 'file-row' }, button([icon('lyrics'), 'Songtext bearbeiten…'], () => this.app.openLyrics(), { class: 'btn' })),
+      h('p', { class: 'hint' }, status),
+    );
   }
 
   private imagePicker(layer: LayerConfig): HTMLElement {

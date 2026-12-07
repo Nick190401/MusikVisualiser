@@ -1,4 +1,5 @@
 import type { AudioFrame } from '../audio/analysis';
+import type { TimedLine } from '../lyrics/text';
 import type { ParamPrimitive, ParamSchema, ParamValues } from '../params/schema';
 
 export interface Viewport {
@@ -25,6 +26,10 @@ export interface DrawContext {
   readonly title: string;
   /** The renderer's seeded random source; layers must not use any other randomness. */
   readonly random: () => number;
+  /** Position in the current track in seconds; null for live input or without a track. */
+  readonly trackTime: number | null;
+  /** Timed lyrics of the current track, if any. */
+  readonly lyrics: readonly TimedLine[] | null;
 }
 
 export interface LayerRenderer<P> {

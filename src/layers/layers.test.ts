@@ -2,12 +2,12 @@ import { describe, expect, test } from 'vitest';
 import { colorSchema, commonSchema } from './common';
 import { LAYER_TYPES } from './registry';
 
-const sharedKeys = [...Object.keys(colorSchema), ...Object.keys(commonSchema)];
 
 describe('layer schemas', () => {
   test('no layer defines a key that the shared schemas would silently replace', () => {
     // Layer schemas spread colorSchema/commonSchema last, so a same-named own key loses.
-    // Deliberate default overrides ("y: { ...commonSchema.y, ... }") are allowed.
+    // Only the schemas a file actually spreads count; deliberate default overrides
+    // ("y: { ...commonSchema.y, ... }") are allowed.
     const sources = import.meta.glob<string>(['./*.ts', '!./*.test.ts', '!./common.ts'], {
       query: '?raw',
       import: 'default',
@@ -15,6 +15,10 @@ describe('layer schemas', () => {
     });
     expect(Object.keys(sources).length).toBeGreaterThan(5);
     for (const [file, source] of Object.entries(sources)) {
+      const sharedKeys = [
+        ...(source.includes('...colorSchema,') ? Object.keys(colorSchema) : []),
+        ...(source.includes('...commonSchema,') ? Object.keys(commonSchema) : []),
+      ];
       for (const key of sharedKeys) {
         const ownDefinition = new RegExp(`^\\s+${key}: \\{(?!\\s*\\.\\.\\.(common|color)Schema\\.)`, 'm');
         expect(ownDefinition.test(source), `${file} defines its own "${key}"`).toBe(false);

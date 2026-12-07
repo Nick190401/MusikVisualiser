@@ -68,6 +68,7 @@ export class ExportDialog {
 
   async open(mode: ExportMode = 'video'): Promise<void> {
     if (this.isOpen) return;
+    if (this.objectsPending()) return;
     const file = this.app.engine.currentFile;
     if (mode === 'canvas') {
       // Images are not stored with the scene: after a reload the cover slots are empty.
@@ -100,6 +101,23 @@ export class ExportDialog {
     }
     else if (file) this.renderForm(file, duration);
     this.dialog.showModal();
+  }
+
+  /**
+   * The object light needs the objects found in the picture; without them the video would miss
+   * it silently. While the search runs, export waits; otherwise it goes ahead with a notice.
+   */
+  private objectsPending(): boolean {
+    const { store, assets, objectFinder, toaster } = this.app;
+    const { mode, objectMode } = store.scene.background;
+    const image = assets.background;
+    if (mode !== 'image' || objectMode === 'off' || !image || assets.objects.has(image)) return false;
+    if (objectFinder.state(image)?.status === 'running') {
+      toaster.show('Die KI sucht noch die Objekte im Bild. Exportiere, sobald sie fertig ist, sonst leuchtet im Video nichts.');
+      return true;
+    }
+    toaster.show('Die Objekte im Bild sind nicht erkannt, deshalb leuchtet im Video nichts. Sieh im Tab „Szene“ unter „Objekt-Licht“ nach.');
+    return false;
   }
 
   private coverMissing(): boolean {
@@ -347,6 +365,8 @@ export class ExportDialog {
           images: this.app.assets.images,
           background: this.app.assets.background,
           title: plan.file ? trackTitle(plan.file.name) : this.app.assets.title,
+          lyrics: plan.file ? this.app.assets.lyrics : null,
+          objects: this.app.assets.objects,
         },
         onProgress: (done, total) => progress.update(done, total, performance.now() - startedAt),
         onPreview: (frame) => progress.preview(frame),

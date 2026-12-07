@@ -8,6 +8,7 @@ Browser: Audio, Bilder und Videos verlassen den Rechner nicht.
 
 ```bash
 npm install
+npm run fetch-model # einmalig: Modelle für Songtext- und Objekterkennung (ca. 165 MB) nach public/models
 npm run dev        # Entwicklung auf http://127.0.0.1:5173
 npm run build      # Typprüfung + Produktions-Build nach dist/
 npm run preview    # Produktions-Build lokal ansehen
@@ -46,6 +47,7 @@ Spuren, Glühen und Filtern.
   Formwandel und Linien, die mit dem Ton vibrieren
 - Landschaft aus dem Spektrum-Verlauf: Kammlinien oder perspektivische Gitter-Landschaft
 - Text, z. B. der Songtitel über den Platzhalter `{titel}`
+- Songtext, der zur Stelle im Song mitläuft (siehe unten)
 - Bild / Logo (z. B. Cover-Art: rund, abgerundet oder als Etikett einer drehenden
   Schallplatte, mit Schatten, Schein und Bass-Puls)
 
@@ -57,6 +59,7 @@ Kategorien und Kurzbeschreibung.
 **Szene**
 - Hintergrund: Farbe, Verlauf, Bild (mit Weichzeichner und Beat-Zoom) oder animiert –
   Nebel, Polarlicht, Plasma und Wellen, mit Tempo, Detail, Leuchtkraft und Bass-Reaktion
+- Objekt-Licht für Bild-Hintergründe (siehe unten)
 - Nachleuchten mit Sog und Drall, Symmetrie (Kaleidoskop mit 2–16 Segmenten, gespiegelt,
   ausrichtbar, mit drehendem Bild darunter), Glühen, Vignette
 - Filter-Looks mit einem Klick (Film, Retro-TV, Schwarzweiß, Traum, Poster, 8-Bit, Glitch)
@@ -75,7 +78,7 @@ Looks und Zufallswerte lassen sich rückgängig machen.
 **Audio-Analyse**: Verstärkung, Dynamikbereich, Höhenanhebung, Frequenzauflösung,
 Glättung, Anstieg/Abfall und Beat-Schwelle – mit Live-Pegelanzeige zum Einstellen.
 
-**Presets**: 23 Vorlagen mit Vorschaubild, eigene Presets im Browser speichern, als
+**Presets**: 24 Vorlagen mit Vorschaubild, eigene Presets im Browser speichern, als
 JSON-Datei exportieren und importieren. Bilder sind nicht Teil von Presets.
 
 **Spotify Canvas** (Tab „Canvas“)
@@ -90,6 +93,45 @@ JSON-Datei exportieren und importieren. Bilder sind nicht Teil von Presets.
   Start über. Drehungen machen dafür ganze Umdrehungen pro Durchlauf.
 - Ohne geöffneten Song folgt die Bewegung einem gleichmäßigen Takt (120 BPM).
 - Gestrichelte Linien in der Vorschau zeigen, wo sehr lange Handys den Rand abschneiden.
+
+**Songtext** (Ebene „Songtext“)
+- Text einfügen, „Automatisch synchronisieren“ antippen: Ein Spracherkennungsmodell
+  (Whisper base) hört den Song auf diesem Gerät an und ordnet jeder Zeile und jedem Wort
+  seine Zeit zu.
+  Der Song verlässt den Browser dabei nicht; die Erkennung läuft im Hintergrund auf der CPU
+  (auf einem schnellen Rechner etwa eine Minute für einen 3-Minuten-Song).
+- Die Sprache wird aus dem Text erkannt (Deutsch, Englisch, Spanisch, Französisch,
+  Italienisch, Niederländisch, Portugiesisch, Türkisch, Polnisch) oder ausgewählt.
+- Alles in eckigen Klammern wird weggelassen, ob ganze Zeile („[Refrain]“) oder mitten in
+  der Zeile („[Backing: yeah]“). „(2x)“ oder „[2x]“ am Zeilenende wiederholt eine Zeile.
+  Wiederholte Refrains am besten ausschreiben.
+- Darstellung: Karaoke (aktuelle Zeile), Zwei Zeilen oder Rollen, jeweils mit mitlaufender
+  Füllung, die Wort für Wort dem Gesang folgt. Gilt in Vorschau und Export.
+- Songs, die vor der wortgenauen Füllung synchronisiert wurden, und LRC-Dateien haben nur
+  Zeiten pro Zeile; dort füllt sich die Zeile gleichmäßig. Einmal neu synchronisieren holt
+  die Wortzeiten nach. LRC-Dateien werden weiterhin mit Zeiten pro Zeile gespeichert.
+- Nachjustieren: einzelne Zeilen auf die Abspielposition setzen, alle Zeilen verschieben,
+  LRC-Dateien laden und speichern. Texte mit LRC-Zeiten werden direkt übernommen.
+- Songtexte werden pro Titel im Browser gespeichert und beim nächsten Öffnen des Titels
+  wieder angezeigt.
+- Genauigkeit: In zwei Tests mit gesprochenem Text über Musik (zwei Stimmen, zwei
+  Sprechtempi) lagen 88 bis 97 % der Wortanfänge höchstens 0,2 s neben der richtigen Stelle,
+  und die Füllung stand in rund drei Viertel der Zeit genau auf dem gesprochenen Wort (vorher,
+  mit gleichmäßiger Füllung der Zeile, in weniger als einem Viertel). Das Modell meldet
+  Wörter rund 0,2 s zu spät; das wird ausgeglichen. Echter Gesang über lauter Musik ist
+  schwieriger; dann helfen die Korrekturknöpfe.
+
+**Objekt-Licht** (Tab „Szene“, Hintergrund „Bild“, oder Preset „KI-Objektlicht“)
+- Eine KI (DETR, panoptische Segmentierung) findet im Hintergrundbild Personen, Tiere,
+  Autos und weitere Dinge sowie Flächen wie Himmel, Bäume, Straße oder Wände. Das läuft
+  auf diesem Gerät; das Bild verlässt den Browser nicht. Ein Bild braucht einige Sekunden.
+- Die gefundenen Objekte leuchten mit der Musik auf: reihum oder zufällig im Takt, alle im
+  Takt oder nach Klang (große Objekte folgen dem Bass, kleine den Höhen). Ein Objekt kommt
+  dabei aus der Abdunklung zurück, hellt auf und bekommt einen Lichthof.
+- Einstellbar: Aufhellen, Lichthof, Nachglühen, nur Dinge oder nur Flächen, höchstens wie
+  viele Objekte (die größten zuerst). Große Flächen leuchten gedämpft, damit nicht das
+  ganze Bild blitzt; bei „Bewegung reduzieren“ leuchtet in der Vorschau nichts.
+- Die Analyse gilt nur bis zum Neuladen der Seite, wie das Bild selbst.
 
 **Video-Export**
 - Bildformate 16:9, 9:16, 1:1, 4:5, 21:9 oder Fenstergröße; die Vorschau zeigt den
@@ -124,6 +166,9 @@ src/
   render/   Render-Pipeline (Hintergrund, Ebenen, Nachleuchten, Glühen, Effekte) und
             WebGL-Stufe für animierte Hintergründe und Filter
   scene/    Szene, Presets, Speicherung, Validierung
+  lyrics/   Songtext: Zerlegen, LRC, Zeit-Abgleich, Erkennung im Web Worker
+  objects/  Objekt-Licht: Objekterkennung im Web Worker, Masken, Licht im Takt
+  ml/       Gemeinsame Modell-Laufzeit und Worker-Start für beide Erkennungen
   export/   Export-Einstellungen und Offline-Encoder (mediabunny, lazy geladen)
   params/   Parameter-Schemas, Validierung, Zufallswerte
   ui/       Oberfläche (ohne Framework)
@@ -145,3 +190,16 @@ eine Datei in `src/layers/` mit Schema und `draw()`-Funktion plus einen Eintrag 
   frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`.
 - Mikrofon und System-Audio funktionieren nur über HTTPS oder `localhost` und werden nie
   über die Lautsprecher ausgegeben (keine Rückkopplung).
+- Songtext- und Objekterkennung laden Modelle (`public/models`, per SHA-256 geprüft) und
+  ONNX-Laufzeit von der eigenen Seite, nie von einem fremden Server. Die Worker starten nur
+  über eine Trusted-Types-Regel, die genau die gebündelten Worker-Dateien zulässt.
+- Die Modelle sind nicht im Repository: Ohne `npm run fetch-model` vor `npm run build`
+  fehlen sie im Build, und die App sagt das beim Synchronisieren bzw. im Objekt-Licht. Mit
+  Modellen ist `dist/` rund 180 MB groß; geladen wird ein Modell erst, wenn man die
+  Funktion nutzt. Setzt das Hosting eine Content-Security-Policy als HTTP-Header, brauchen
+  die Worker `script-src 'self' 'wasm-unsafe-eval'`.
+- Modelle: Whisper base (MIT) für Songtexte, DETR ResNet-50 panoptic von Facebook AI
+  (Apache-2.0) für Objekte, als ONNX von Hugging Face (Xenova / onnx-community).
+- Hosting ohne Backend: `dist/` ist rein statisch. Falsche Dateitypen des Servers (z. B.
+  `.wasm` oder `.mjs` als `text/plain`, wie beim Hostinger-CDN) stören nicht; für
+  Apache/LiteSpeed liegt trotzdem eine `.htaccess` mit den richtigen Typen bei.

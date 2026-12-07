@@ -21,6 +21,7 @@ export const LAYER_CATALOG: Readonly<Record<string, LayerEntry>> = {
   rings: { icon: 'rings', category: 'Formen & 3D', description: 'Ringe, die bei jedem Beat nach außen laufen.' },
   particles: { icon: 'particles', category: 'Atmosphäre', description: 'Schwebende, aufsteigende oder fliegende Teilchen.' },
   text: { icon: 'text', category: 'Inhalte', description: 'Songtitel oder eigener Text.' },
+  lyrics: { icon: 'lyrics', category: 'Inhalte', description: 'Songtext, der an der richtigen Stelle mitläuft – automatisch erkannt.' },
   image: { icon: 'image', category: 'Inhalte', description: 'Cover oder Logo, rund ausgeschnitten und pulsierend.' },
 };
 
