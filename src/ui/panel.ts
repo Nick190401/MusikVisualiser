@@ -144,7 +144,7 @@ class SceneTab {
         element: this.objectStatus.element,
         showIf: { key: 'mode', values: ['image'] },
         essential: true,
-        before: 'objectBoost',
+        before: 'objectTempo',
       },
       {
         group: 'Hintergrund',

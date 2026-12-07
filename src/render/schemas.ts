@@ -11,6 +11,8 @@ export const SHADER_BACKGROUNDS: ReadonlyMap<string, number> = new Map([
 const SHADER_MODES = [...SHADER_BACKGROUNDS.keys()];
 /** The object light's own controls only matter while it is switched on. */
 export const OBJECT_LIGHT_ON = { key: 'objectMode', values: LIGHT_MODES.filter((mode) => mode !== 'off') };
+/** A picture background whose object light is on. */
+const OBJECT_LIGHT_SHOWN = { key: 'mode', values: ['image'], and: OBJECT_LIGHT_ON };
 
 export const backgroundSchema = defineSchema({
   mode: {
@@ -191,7 +193,7 @@ export const backgroundSchema = defineSchema({
     default: 1.5,
     unit: 's',
     hint: 'So lange bleibt das Licht bei jedem Objekt.',
-    showIf: { key: 'objectMode', values: ['drift'] },
+    showIf: { key: 'objectMode', values: ['drift'], and: { key: 'mode', values: ['image'] } },
   },
   objectStyle: {
     essential: true,
@@ -206,7 +208,7 @@ export const backgroundSchema = defineSchema({
     ],
     default: 'glow',
     hint: 'Strahlen: das Objekt hellt auf und bekommt einen Lichthof. Neon: eine leuchtende Linie zieht seinen Umriss nach. Färben: es nimmt die Lichtfarbe an. Springen: Dinge springen kurz nach vorn, Flächen strahlen.',
-    showIf: { key: 'mode', values: ['image'] },
+    showIf: OBJECT_LIGHT_SHOWN,
   },
   objectColorMode: {
     essential: true,
@@ -220,7 +222,7 @@ export const backgroundSchema = defineSchema({
     ],
     default: 'picture',
     hint: 'Aus dem Bild: jedes Objekt leuchtet in seiner eigenen Farbe.',
-    showIf: { key: 'mode', values: ['image'] },
+    showIf: OBJECT_LIGHT_SHOWN,
   },
   objectColor: {
     essential: true,
@@ -228,7 +230,7 @@ export const backgroundSchema = defineSchema({
     label: 'Farbe',
     group: 'Objekt-Licht',
     default: '#ffc35c',
-    showIf: { key: 'objectColorMode', values: ['single'] },
+    showIf: { key: 'objectColorMode', values: ['single'], and: OBJECT_LIGHT_SHOWN },
   },
   objectLine: {
     kind: 'number',
@@ -238,7 +240,7 @@ export const backgroundSchema = defineSchema({
     max: 4,
     step: 0.5,
     default: 2,
-    showIf: { key: 'objectStyle', values: ['neon'] },
+    showIf: { key: 'objectStyle', values: ['neon'], and: OBJECT_LIGHT_SHOWN },
   },
   objectPop: {
     kind: 'number',
@@ -249,7 +251,7 @@ export const backgroundSchema = defineSchema({
     step: 0.01,
     default: 0.12,
     hint: 'Wie weit ein Objekt beim Aufleuchten nach vorn springt.',
-    showIf: { key: 'objectStyle', values: ['pop'] },
+    showIf: { key: 'objectStyle', values: ['pop'], and: OBJECT_LIGHT_SHOWN },
   },
   objectBoost: {
     essential: true,
