@@ -4,44 +4,38 @@ import type { Settings } from '../export/settings';
 import { webglAvailable } from '../render/gl';
 import { POST_EFFECT_KEYS, SHADER_BACKGROUNDS, backgroundSchema, effectsSchema } from '../render/schemas';
 import type { ParamPrimitive } from '../params/schema';
-import { CanvasTab } from './canvasTab';
 import { BACKGROUND_PALETTES, FILTER_LOOKS, lookValues, type FilterLook } from './catalog';
 import { IMAGE_ACCEPT, decodeImage, type AppContext } from './context';
 import { paletteRow, renderParams, rerender, type ExtraRow } from './controls';
-import { button, h, icon, iconButton, pickFiles, uid, type IconName } from './dom';
+import { button, h, icon, pickFiles, uid, type IconName } from './dom';
 import { LayersTab } from './layersTab';
 import { ObjectLightStatus } from './objectLight';
-import { PresetsTab } from './presetsTab';
 
 type TabId = Settings['tab'];
 
-/** Settings panel with tabs following the WAI-ARIA tabs pattern (automatic activation). */
-export class Panel {
+/**
+ * "Erweitert": the full editors (layers, scene, audio analysis) as tabs following the WAI-ARIA
+ * tabs pattern (automatic activation), shown in place of the simple controls of step ③.
+ */
+export class AdvancedPanel {
   readonly element: HTMLElement;
-  readonly presets: PresetsTab;
-  readonly canvas: CanvasTab;
   private readonly tabs = new Map<TabId, { tab: HTMLButtonElement; panel: HTMLElement }>();
-  private readonly detail: HTMLElement;
   private readonly meters: AudioMeters;
 
   constructor(
     private readonly app: AppContext,
-    onClose: () => void,
+    onBack: () => void,
   ) {
     const layers = new LayersTab(app);
     const scene = new SceneTab(app);
     this.meters = new AudioMeters();
     const audio = new AudioTab(app, this.meters);
-    this.presets = new PresetsTab(app);
-    this.canvas = new CanvasTab(app);
 
-    const tablist = h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Einstellungen' });
+    const tablist = h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Alle Einstellungen' });
     const content: [TabId, string, IconName, HTMLElement][] = [
       ['layers', 'Ebenen', 'layers', layers.element],
       ['scene', 'Szene', 'sun', scene.element],
       ['audio', 'Audio', 'wave', audio.element],
-      ['presets', 'Presets', 'grid', this.presets.element],
-      ['canvas', 'Canvas', 'phone', this.canvas.element],
     ];
     const panels = h('div', { class: 'tab-panels' });
     for (const [id, label, iconName, body] of content) {
@@ -55,15 +49,8 @@ export class Panel {
       panels.append(panel);
       this.tabs.set(id, { tab, panel });
     }
-    const close = iconButton('close', 'Einstellungen schließen', onClose, { class: 'icon-btn panel-close' });
-    this.detail = this.detailToggle();
-    this.element = h(
-      'aside',
-      { class: 'panel', 'aria-label': 'Einstellungen' },
-      h('div', { class: 'panel-head' }, tablist, close),
-      this.detail,
-      panels,
-    );
+    const back = button([icon('arrowLeft'), 'Einfache Ansicht'], onBack, { class: 'link-btn back-link' });
+    this.element = h('div', { class: 'advanced' }, h('div', { class: 'advanced-head' }, back, this.detailToggle()), tablist, panels);
     this.select(app.settings.tab, false);
   }
 
@@ -86,11 +73,7 @@ export class Panel {
       if ((event as CustomEvent).detail !== 'view') return;
       for (const radio of group.querySelectorAll<HTMLInputElement>('input')) radio.checked = radio.value === this.app.settings.detail;
     });
-    return h('div', { class: 'panel-detail' }, group);
-  }
-
-  get activeTab(): TabId {
-    return this.app.settings.tab;
+    return group;
   }
 
   select(id: TabId, persist = true): void {
@@ -100,10 +83,6 @@ export class Panel {
       tab.tabIndex = active ? 0 : -1;
       panel.hidden = !active;
     }
-    if (id === 'presets') this.presets.onShow();
-    if (id === 'canvas') this.canvas.onShow();
-    // Presets and Canvas show no parameter lists, so the essentials switch would do nothing.
-    this.detail.hidden = id === 'presets' || id === 'canvas';
     if (persist && this.app.settings.tab !== id) {
       this.app.settings.tab = id;
       this.app.settingsChanged();
@@ -112,7 +91,7 @@ export class Panel {
 
   /** Live audio readouts; only touches the DOM while the audio tab is visible. */
   updateMeters(frame: AudioFrame): void {
-    if (this.app.settings.tab === 'audio' && this.app.settings.panel) this.meters.update(frame);
+    if (this.app.settings.tab === 'audio' && this.element.isConnected) this.meters.update(frame);
   }
 
   private onTabKey(event: KeyboardEvent, id: TabId): void {
@@ -160,7 +139,13 @@ class SceneTab {
     this.objectStatus.refresh();
     const backgroundExtras: ExtraRow[] = [
       { group: 'Bild', element: this.imagePicker(), showIf: { key: 'mode', values: ['image'] }, essential: true },
-      { group: 'Objekt-Licht', element: this.objectStatus.element, showIf: { key: 'mode', values: ['image'] }, essential: true, before: 'objectBoost' },
+      {
+        group: 'Objekt-Licht',
+        element: this.objectStatus.element,
+        showIf: { key: 'mode', values: ['image'] },
+        essential: true,
+        before: 'objectBoost',
+      },
       {
         group: 'Hintergrund',
         element: paletteRow(BACKGROUND_PALETTES, (palette) =>

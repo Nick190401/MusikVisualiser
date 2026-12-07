@@ -10,8 +10,20 @@ interface ParamBase {
   readonly fixed?: boolean;
   /** Part of the short "essentials" view; everything else appears under "Alle". */
   readonly essential?: boolean;
-  /** Only shown while another value of the same schema is one of `values`. */
-  readonly showIf?: { readonly key: string; readonly values: readonly ParamPrimitive[] };
+  /** Only shown while another value of the same schema is one of `values` (and `and` holds). */
+  readonly showIf?: ShowIf;
+}
+
+export interface ShowIf {
+  readonly key: string;
+  readonly values: readonly ParamPrimitive[];
+  readonly and?: ShowIf;
+}
+
+/** Whether a control with this condition is shown for `values`. */
+export function shown(condition: ShowIf | undefined, values: Readonly<Record<string, unknown>>): boolean {
+  for (let c = condition; c; c = c.and) if (!c.values.includes(values[c.key] as ParamPrimitive)) return false;
+  return true;
 }
 
 export interface NumberParam extends ParamBase {

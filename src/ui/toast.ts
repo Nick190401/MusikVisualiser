@@ -21,10 +21,44 @@ export class Toaster {
       h('span', { class: 'toast-text' }, message),
     );
     let timer = 0;
+    let remaining = options.duration ?? (options.action || kind === 'error' ? 9000 : 5000);
+    let since = 0;
+    let running = false;
+    let hovered = false;
+    let focused = false;
     const dismiss = () => {
       clearTimeout(timer);
       toast.remove();
     };
+    // The message waits while it is pointed at or focused, so there is time to read and act.
+    const sync = () => {
+      const hold = hovered || focused;
+      if (hold && running) {
+        clearTimeout(timer);
+        remaining = Math.max(2000, remaining - (performance.now() - since));
+        running = false;
+      } else if (!hold && !running) {
+        since = performance.now();
+        timer = window.setTimeout(dismiss, remaining);
+        running = true;
+      }
+    };
+    toast.addEventListener('pointerenter', () => {
+      hovered = true;
+      sync();
+    });
+    toast.addEventListener('pointerleave', () => {
+      hovered = false;
+      sync();
+    });
+    toast.addEventListener('focusin', () => {
+      focused = true;
+      sync();
+    });
+    toast.addEventListener('focusout', (event) => {
+      focused = toast.contains(event.relatedTarget as Node | null);
+      sync();
+    });
     if (options.action) {
       const { label, run } = options.action;
       const action = h('button', { type: 'button', class: 'toast-action' }, label);
@@ -40,7 +74,7 @@ export class Toaster {
 
     this.element.append(toast);
     while (this.element.children.length > MAX_TOASTS) this.element.firstElementChild?.remove();
-    timer = window.setTimeout(dismiss, options.duration ?? (options.action || kind === 'error' ? 9000 : 5000));
+    sync();
   }
 
   error(message: string): void {

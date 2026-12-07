@@ -1,3 +1,4 @@
+import { LIGHT_MODES } from '../objects/light';
 import { defineSchema, type ParamValues } from '../params/schema';
 
 /** Animated backgrounds drawn by the WebGL stage, with their shader mode number. */
@@ -8,6 +9,8 @@ export const SHADER_BACKGROUNDS: ReadonlyMap<string, number> = new Map([
   ['waves', 3],
 ]);
 const SHADER_MODES = [...SHADER_BACKGROUNDS.keys()];
+/** The object light's own controls only matter while it is switched on. */
+export const OBJECT_LIGHT_ON = { key: 'objectMode', values: LIGHT_MODES.filter((mode) => mode !== 'off') };
 
 export const backgroundSchema = defineSchema({
   mode: {
@@ -183,7 +186,7 @@ export const backgroundSchema = defineSchema({
     step: 0.05,
     default: 0.6,
     hint: 'Wie hell ein Objekt über seine normale Helligkeit hinaus aufleuchtet.',
-    showIf: { key: 'mode', values: ['image'] },
+    showIf: { key: 'mode', values: ['image'], and: OBJECT_LIGHT_ON },
   },
   objectGlow: {
     essential: true,
@@ -194,7 +197,7 @@ export const backgroundSchema = defineSchema({
     max: 2,
     step: 0.05,
     default: 0.8,
-    showIf: { key: 'mode', values: ['image'] },
+    showIf: { key: 'mode', values: ['image'], and: OBJECT_LIGHT_ON },
   },
   objectAfterglow: {
     kind: 'number',
@@ -205,7 +208,7 @@ export const backgroundSchema = defineSchema({
     step: 0.05,
     default: 0.4,
     hint: 'Wie lange ein Objekt nach dem Beat nachleuchtet.',
-    showIf: { key: 'mode', values: ['image'] },
+    showIf: { key: 'mode', values: ['image'], and: OBJECT_LIGHT_ON },
   },
   objectKinds: {
     kind: 'select',
@@ -217,7 +220,7 @@ export const backgroundSchema = defineSchema({
       { value: 'areas', label: 'Nur Flächen (Himmel, Bäume, Wände …)' },
     ],
     default: 'all',
-    showIf: { key: 'mode', values: ['image'] },
+    showIf: { key: 'mode', values: ['image'], and: OBJECT_LIGHT_ON },
   },
   objectCount: {
     kind: 'number',
@@ -228,7 +231,7 @@ export const backgroundSchema = defineSchema({
     step: 1,
     default: 8,
     hint: 'So viele Objekte leuchten mit, die größten zuerst.',
-    showIf: { key: 'mode', values: ['image'] },
+    showIf: { key: 'mode', values: ['image'], and: OBJECT_LIGHT_ON },
   },
 });
 

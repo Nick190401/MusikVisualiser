@@ -1,6 +1,7 @@
 import {
   isHexColor,
   sanitizeValue,
+  shown,
   snapNumber,
   type NumberParam,
   type ParamDef,
@@ -63,7 +64,7 @@ export function renderParams(
   };
 
   const refresh = () => {
-    for (const { row, showIf } of conditional) row.hidden = !showIf.values.includes(values[showIf.key] as ParamPrimitive);
+    for (const { row, showIf } of conditional) row.hidden = !shown(showIf, values);
     for (const body of groups.values()) {
       const details = body.parentElement as HTMLElement;
       details.hidden = [...body.children].every((child) => (child as HTMLElement).hidden);

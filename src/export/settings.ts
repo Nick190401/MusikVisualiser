@@ -96,6 +96,19 @@ export const settingsSchema = defineSchema({
   },
   volume: { kind: 'number', label: 'Lautstärke', group: 'Wiedergabe', min: 0, max: 1, step: 0.01, default: 0.8 },
   panel: { kind: 'boolean', label: 'Einstellungen offen', group: 'Ansicht', default: true },
+  goal: {
+    kind: 'select',
+    label: 'Ziel',
+    group: 'Ansicht',
+    options: [
+      { value: 'video', label: 'Musikvideo' },
+      { value: 'clip', label: 'Hochkant-Clip' },
+      { value: 'canvas', label: 'Spotify Canvas' },
+      { value: 'live', label: 'Live-Visuals' },
+    ],
+    default: 'video',
+  },
+  advanced: { kind: 'boolean', label: 'Erweitert', group: 'Ansicht', default: false },
   tab: {
     kind: 'select',
     label: 'Reiter',
@@ -104,8 +117,6 @@ export const settingsSchema = defineSchema({
       { value: 'layers', label: 'Ebenen' },
       { value: 'scene', label: 'Szene' },
       { value: 'audio', label: 'Audio' },
-      { value: 'presets', label: 'Presets' },
-      { value: 'canvas', label: 'Canvas' },
     ],
     default: 'layers',
   },
@@ -151,6 +162,18 @@ export const settingsSchema = defineSchema({
 });
 
 export type Settings = ParamValues<typeof settingsSchema>;
+
+/**
+ * Fills in what older stored settings did not have yet, before they are validated: the goal
+ * follows the format and the tab that were in use, and the steps start out visible.
+ */
+export function migrateSettings(raw: unknown): unknown {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw) || Object.hasOwn(raw, 'goal')) return raw;
+  const old = raw as Record<string, unknown>;
+  const goal =
+    old.tab === 'canvas' ? 'canvas' : old.aspect === 'fill' ? 'live' : old.aspect === '9:16' || old.aspect === '4:5' || old.aspect === '1:1' ? 'clip' : 'video';
+  return { ...old, goal, panel: true };
+}
 
 const ASPECT_RATIOS: Record<Exclude<Settings['aspect'], 'fill'>, number> = {
   '16:9': 16 / 9,

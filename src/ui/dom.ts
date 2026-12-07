@@ -73,6 +73,12 @@ const ICONS = {
   text: { d: 'M5 7V5h14v2M12 5v14M9 19h6' },
   playhead: { d: 'M12 6v15M8 3h8l-4 4.5z' },
   lyrics: { d: 'M4 6h11M4 10h11M4 14h6M17 18V8.5l4-1.5M17 18a2 2 0 1 1-4 0 2 2 0 0 1 4 0z' },
+  check: { d: 'M5 12.5l4.5 4.5L19 7.5' },
+  undo: { d: 'M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11' },
+  redo: { d: 'M15 14l5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13' },
+  help: { d: 'M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 0 0 0-19zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01' },
+  arrowRight: { d: 'M5 12h14M13 6l6 6-6 6' },
+  arrowLeft: { d: 'M19 12H5M11 6l-6 6 6 6' },
 } as const;
 
 export type IconName = keyof typeof ICONS;
@@ -116,6 +122,34 @@ export function iconButton(
   attrs: Record<string, AttrValue> = {},
 ): HTMLButtonElement {
   return button(icon(name), onClick, { class: 'icon-btn', 'aria-label': label, title: label, ...attrs });
+}
+
+/** Identifies a control across rebuilds: its data-key, else its label or text. */
+function focusKey(el: Element): string | null {
+  if (el instanceof HTMLElement && el.dataset.key) return `key:${el.dataset.key}`;
+  if (el instanceof HTMLInputElement || el instanceof HTMLSelectElement) {
+    const label = el.labels?.[0]?.textContent ?? el.getAttribute('aria-label');
+    return label ? `${el.tagName}:${el.type}:${label.trim()}` : null;
+  }
+  const text = el.getAttribute('aria-label') ?? el.textContent;
+  return text ? `${el.tagName}:${text.trim()}` : null;
+}
+
+/**
+ * Rebuilds the content of `container`; if a control in it had the focus, the matching
+ * control of the new content gets it, so keyboard use goes on where it was.
+ */
+export function keepFocus(container: HTMLElement, rebuild: () => void): void {
+  const active = document.activeElement;
+  const key = active && active !== container && container.contains(active) ? focusKey(active) : null;
+  rebuild();
+  if (!key || container.contains(document.activeElement)) return;
+  for (const el of container.querySelectorAll<HTMLElement>('button, input, select, textarea, summary, [tabindex]')) {
+    if (focusKey(el) === key) {
+      el.focus({ preventScroll: true });
+      return;
+    }
+  }
 }
 
 export function formatTime(seconds: number): string {

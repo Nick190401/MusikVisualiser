@@ -18,6 +18,27 @@ npm test           # Unit-Tests
 Empfohlen ist **Chrome oder Edge** (Desktop). Dort funktionieren alle Funktionen, auch
 System-Audio und das direkte Speichern großer Videos auf die Festplatte.
 
+## Bedienung
+
+Die Oberfläche führt in vier Schritten zum Ergebnis. Die Vorschau ist immer zu sehen, und
+jeder Schritt lässt sich oben jederzeit anwählen.
+
+1. **Start**: Was soll entstehen? Musikvideo (16:9), Hochkant-Clip (9:16), Spotify Canvas
+   oder Live-Visuals. Dazu die Quelle: ein Song (auch per Drag-and-drop, mehrere werden eine
+   Wiedergabeliste), beim Canvas das Cover, live Mikrofon oder System-Audio. Ohne Quelle
+   läuft die Vorschau zu einem Beispiel-Takt.
+2. **Look**: fertige Looks mit Vorschaubild im Format des Ziels, beim Canvas zuerst die
+   Vorlagen rund ums Cover. Dazu „Überrasch mich“ und eigene Looks zum Speichern und Teilen.
+3. **Anpassen**: Farben (auch aus dem Bild), Hintergrund, Stil, Reaktion auf die Musik,
+   Leuchten, Songtitel, Songtext und ein Bild in der Mitte. „Alle Einstellungen“ öffnet jeden
+   Regler: Ebenen, Szene und Audio-Analyse.
+4. **Export** bzw. **Live**: Video in drei Qualitätsstufen (einzeln unter „Mehr Optionen“),
+   ganzer Song oder Ausschnitt; Canvas mit Länge und Startstelle; Live startet das Vollbild.
+
+↶ und ↷ oben nehmen jede Änderung an der Szene zurück oder holen sie wieder, auch einen
+Look-Wechsel. „?“ zeigt eine Kurzanleitung und alle Tastenkürzel. Am Handy steht die
+Vorschau oben und der Schritt darunter.
+
 ## Funktionen
 
 **Audioquellen**
@@ -71,19 +92,18 @@ Kategorien und Kurzbeschreibung.
 Animierte Hintergründe und Filter laufen über WebGL 2. Ohne WebGL erscheint ein einfacher
 Verlauf und die Filter wirken nicht; alles andere funktioniert weiter.
 
-**Bedienung**: „Wichtiges“ zeigt pro Ebene und Szene nur die zentralen Regler, „Alle
-Optionen“ alles. Jeder geänderte Regler hat einen eigenen Zurücksetzen-Knopf, Paletten,
-Looks und Zufallswerte lassen sich rückgängig machen.
+**Alle Einstellungen**: „Wichtiges“ zeigt pro Ebene und Szene nur die zentralen Regler,
+„Alle Optionen“ alles. Jeder geänderte Regler hat einen eigenen Zurücksetzen-Knopf.
 
 **Audio-Analyse**: Verstärkung, Dynamikbereich, Höhenanhebung, Frequenzauflösung,
 Glättung, Anstieg/Abfall und Beat-Schwelle – mit Live-Pegelanzeige zum Einstellen.
 
-**Presets**: 24 Vorlagen mit Vorschaubild, eigene Presets im Browser speichern, als
-JSON-Datei exportieren und importieren. Bilder sind nicht Teil von Presets.
+**Looks**: 24 Vorlagen mit Vorschaubild, eigene Looks im Browser speichern, als
+JSON-Datei exportieren und importieren. Bilder sind nicht Teil von Looks.
 
-**Spotify Canvas** (Tab „Canvas“)
-- Cover wählen oder ins Fenster ziehen, während der Tab offen ist. Die Farben werden
-  automatisch aus dem Cover gelesen.
+**Spotify Canvas** (Ziel „Spotify Canvas“)
+- Cover wählen oder ins Fenster ziehen. Die Farben werden automatisch aus dem Cover
+  gelesen.
 - Fünf Hochformat-Vorlagen rund ums Cover: Cover im Licht, Schallplatte, Polarlicht,
   Kaleidoskop, Röhrenfernseher. Danach ist alles wie gewohnt anpassbar.
 - Export als 9:16-MP4 (H.264, 30 fps, ohne Ton), 3–8 Sekunden, in 594 × 1056 (Spotifys
@@ -94,7 +114,7 @@ JSON-Datei exportieren und importieren. Bilder sind nicht Teil von Presets.
 - Ohne geöffneten Song folgt die Bewegung einem gleichmäßigen Takt (120 BPM).
 - Gestrichelte Linien in der Vorschau zeigen, wo sehr lange Handys den Rand abschneiden.
 
-**Songtext** (Ebene „Songtext“)
+**Songtext** (Schritt „Anpassen“: „Songtext einblenden“, oder Ebene „Songtext“)
 - Text einfügen, „Automatisch synchronisieren“ antippen: Ein Spracherkennungsmodell
   (Whisper base) hört den Song auf diesem Gerät an und ordnet jeder Zeile und jedem Wort
   seine Zeit zu.
@@ -121,7 +141,7 @@ JSON-Datei exportieren und importieren. Bilder sind nicht Teil von Presets.
   Wörter rund 0,2 s zu spät; das wird ausgeglichen. Echter Gesang über lauter Musik ist
   schwieriger; dann helfen die Korrekturknöpfe.
 
-**Objekt-Licht** (Tab „Szene“, Hintergrund „Bild“, oder Preset „KI-Objektlicht“)
+**Objekt-Licht** (Schritt „Anpassen“ mit Hintergrund „Eigenes Bild“, oder Look „KI-Objektlicht“)
 - Eine KI (DETR, panoptische Segmentierung) findet im Hintergrundbild Personen, Tiere,
   Autos und weitere Dinge sowie Flächen wie Himmel, Bäume, Straße oder Wände. Das läuft
   auf diesem Gerät; das Bild verlässt den Browser nicht. Ein Bild braucht einige Sekunden.
@@ -134,8 +154,8 @@ JSON-Datei exportieren und importieren. Bilder sind nicht Teil von Presets.
 - Die Analyse gilt nur bis zum Neuladen der Seite, wie das Bild selbst.
 
 **Video-Export**
-- Bildformate 16:9, 9:16, 1:1, 4:5, 21:9 oder Fenstergröße; die Vorschau zeigt den
-  gewählten Ausschnitt.
+- Das Ziel legt das Format fest (16:9 oder 9:16); unter „Mehr Optionen“ gibt es auch 1:1,
+  4:5, 21:9 und Fenstergröße. Die Vorschau zeigt den gewählten Ausschnitt.
 - 720p bis 4K, 24 bis 60 fps, fünf Qualitätsstufen, MP4 (H.264/AAC) oder WebM (VP9/Opus)
 - Zeitraum, Ein- und Ausblenden, Ton ein/aus
 - Das Video wird **Bild für Bild offline berechnet** und mit WebCodecs kodiert. Es ist
@@ -151,11 +171,15 @@ JSON-Datei exportieren und importieren. Bilder sind nicht Teil von Presets.
 | --- | --- |
 | Leertaste | Abspielen / Pause |
 | ← / → | 5 Sekunden zurück / vor |
-| N / Umschalt+N | Nächstes / vorheriges Preset |
-| E | Video exportieren |
+| N / Umschalt+N | Nächster / vorheriger Look |
+| Strg+Z / Strg+Umschalt+Z (oder Strg+Y) | Rückgängig / Wiederholen (Mac: ⌘) |
+| E | Zum Export |
 | F | Vollbild |
-| H | Oberfläche aus- und einblenden |
-| P | Einstellungen aus- und einblenden |
+| H | Bedienung aus- und einblenden |
+| Esc | Vollbild beenden, ausgeblendete Bedienung zurückholen |
+| P | Schritte aus- und einblenden |
+
+Die Kürzel ruhen, solange ein Dialog offen ist oder ein Video entsteht.
 
 ## Aufbau
 
@@ -171,7 +195,8 @@ src/
   ml/       Gemeinsame Modell-Laufzeit und Worker-Start für beide Erkennungen
   export/   Export-Einstellungen und Offline-Encoder (mediabunny, lazy geladen)
   params/   Parameter-Schemas, Validierung, Zufallswerte
-  ui/       Oberfläche (ohne Framework)
+  ui/       Oberfläche (ohne Framework); ui/studio/ enthält die vier Schritte, die
+            Schrittleiste mit Rückgängig-Verlauf und die Wiedergabeleiste
 ```
 
 Jeder einstellbare Wert ist genau einmal in einem Schema beschrieben. Daraus entstehen die

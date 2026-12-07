@@ -3,6 +3,8 @@ import { UserFacingError } from '../errors';
 import type { Settings } from '../export/settings';
 import type { LyricsLibrary } from '../lyrics/store';
 import type { ObjectFinder } from '../objects/finder';
+import type { CoverService } from './studio/cover';
+import type { StepId } from './studio/goals';
 import type { CoverColors } from '../render/coverColors';
 import type { RenderAssets } from '../render/renderer';
 import type { SceneStore } from '../scene/store';
@@ -27,7 +29,12 @@ export interface AppContext {
   /** Persists settings and applies layout-relevant ones (format, panel). */
   settingsChanged(): void;
   openAudioFiles(): void;
-  openExport(mode: 'video' | 'canvas'): void;
+  useMicrophone(): void;
+  useDisplayAudio(): void;
+  /** Shows a step of the studio. */
+  goTo(step: StepId): void;
+  /** The release cover for Canvas looks. */
+  readonly cover: CoverService;
   /** Stored lyrics of all tracks. */
   readonly lyrics: LyricsLibrary;
   /** Opens the lyrics editor for the current track. */

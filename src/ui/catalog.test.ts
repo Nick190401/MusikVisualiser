@@ -23,8 +23,10 @@ describe('essentials view', () => {
 
   test.each(schemas)('%s never hides the control an essential one depends on', (_, schema) => {
     for (const [key, def] of Object.entries(schema) as [string, ParamDef][]) {
-      if (!def.essential || !def.showIf) continue;
-      expect(schema[def.showIf.key]?.essential, `${key} depends on ${def.showIf.key}`).toBe(true);
+      if (!def.essential) continue;
+      for (let condition = def.showIf; condition; condition = condition.and) {
+        expect(schema[condition.key]?.essential, `${key} depends on ${condition.key}`).toBe(true);
+      }
     }
   });
 });
