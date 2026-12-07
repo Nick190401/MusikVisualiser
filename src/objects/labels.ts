@@ -147,3 +147,16 @@ export function describeCategory(id: number): { readonly name: string; readonly 
   const thing = id <= LAST_THING;
   return { name: Object.hasOwn(NAMES, id) ? NAMES[id] : thing ? 'Objekt' : 'Fläche', thing };
 }
+
+/** Names for a list of objects: repeated names are numbered ("Person 1", "Person 2"), others stay. */
+export function objectNames(objects: readonly { readonly name: string }[]): string[] {
+  const totals = new Map<string, number>();
+  for (const { name } of objects) totals.set(name, (totals.get(name) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  return objects.map(({ name }) => {
+    if ((totals.get(name) ?? 0) < 2) return name;
+    const number = (seen.get(name) ?? 0) + 1;
+    seen.set(name, number);
+    return `${name} ${number}`;
+  });
+}

@@ -13,6 +13,13 @@ export interface ObjectChoice {
 
 export const AUTOMATIC: ObjectChoice = { lit: null, reaction: 'inherit', color: null };
 
+/** Changes part of an object's choice; a choice that is all automatic again is dropped. */
+export function setChoice(choices: Map<number, ObjectChoice>, index: number, change: Partial<ObjectChoice>): void {
+  const next = { ...(choices.get(index) ?? AUTOMATIC), ...change };
+  if (next.lit === null && next.reaction === 'inherit' && next.color === null) choices.delete(index);
+  else choices.set(index, next);
+}
+
 /** Never more lit objects than this, whatever was chosen: it bounds the work per frame. */
 export const MAX_LIT = 12;
 

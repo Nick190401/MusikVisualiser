@@ -39,6 +39,16 @@ jeder Schritt lässt sich oben jederzeit anwählen.
 Look-Wechsel. „?“ zeigt eine Kurzanleitung und alle Tastenkürzel. Am Handy steht die
 Vorschau oben und der Schritt darunter.
 
+**Vorschau im Gerät**: Die Vorschau zeigt das Ergebnis dort, wo es später läuft: ein
+Musikvideo auf einer Videoseite am Monitor (andere Formate mit Balken wie im echten Player),
+einen Hochkant-Clip im Handy mit Kurzvideo-App, einen Spotify Canvas im Handy mit
+„Wird gespielt“-Ansicht; lange Handys schneiden den Canvas dabei seitlich ab wie in echt.
+Songtitel und Künstler kommen aus dem Dateinamen („Künstler - Titel“), das Bild aus dem
+Cover. Die Bedienelemente sind nur angedeutet, ohne Logos, und die verdeckten Bereiche sind
+Näherungen. „Vorschau“ oben rechts auf der Bühne wählt ein anderes Gerät oder „Nur Bild“. Im
+Vollbild, bei ausgeblendeter Bedienung und auf schmalen Bildschirmen gibt es kein Gerät; im
+Video ist es nie zu sehen.
+
 ## Funktionen
 
 **Audioquellen**
@@ -161,7 +171,12 @@ JSON-Datei exportieren und importieren. Bilder sind nicht Teil von Looks.
   gedämpft, damit nicht das ganze Bild blitzt; wo zwei Objekte aneinanderstoßen, zieht nur
   eines die Neon-Linie (Dinge vor Flächen). Bei „Bewegung reduzieren“ leuchtet in der
   Vorschau nichts.
-- Die Analyse gilt nur bis zum Neuladen der Seite, wie das Bild selbst.
+- Unter „Alle Einstellungen“ → „Szene“ listet „Welche Objekte leuchten“ jedes gefundene
+  Objekt mit Vorschaubild: einzeln an- oder abwählen, eine eigene Reaktion (jeder Beat, Bass,
+  Mitten, Höhen) und eine eigene Farbe geben. Zeigt man auf ein Objekt, wird es in der
+  Vorschau markiert (nie im Video).
+- Die Analyse und die Auswahl gelten nur bis zum Neuladen der Seite, wie das Bild selbst; der
+  Rückgängig-Verlauf erfasst die Auswahl nicht.
 
 **Video-Export**
 - Das Ziel legt das Format fest (16:9 oder 9:16); unter „Mehr Optionen“ gibt es auch 1:1,

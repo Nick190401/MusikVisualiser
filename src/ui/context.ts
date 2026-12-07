@@ -43,6 +43,8 @@ export interface AppContext {
   lyricsChanged(): void;
   /** Finds the objects in background pictures for the object light. */
   readonly objectFinder: ObjectFinder;
+  /** Marks an object of the background picture in the preview (never in exports); null clears. */
+  highlightObject(index: number | null): void;
 }
 
 const IMAGE_TYPES = /^image\/(png|jpeg|webp|gif|avif|bmp)$/;

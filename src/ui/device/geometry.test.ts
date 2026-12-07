@@ -62,10 +62,11 @@ describe('device preview', () => {
     expect(inside(screen, frame as Rect)).toBe(true);
   });
 
-  test('"full frame" shows the whole Canvas on the phone instead', () => {
-    const { screen, canvas } = deviceGeometry('phone-music', 1072, 800, 9 / 16, true);
-    expect(canvas.w).toBeCloseTo(screen.w, 6);
-    expect(inside(canvas, screen)).toBe(true);
+  test('a device keeps the reserved top of the stage free; the plain picture does not need to', () => {
+    for (const device of ['desktop', 'phone-music', 'phone-clip'] as const) {
+      expect((deviceGeometry(device, 1072, 788, 16 / 9, 60).frame as Rect).y).toBeGreaterThanOrEqual(60);
+    }
+    expect(deviceGeometry('off', 1072, 788, 16 / 9, 60)).toEqual(deviceGeometry('off', 1072, 788, 16 / 9));
   });
 
   test('the short-video phone keeps its tab bar below the video', () => {

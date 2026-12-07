@@ -85,17 +85,17 @@ function inset(rect: Rect, left: number, top: number, right: number, bottom: num
 }
 
 /**
- * Lays out `device` on a stage of `width`×`height` for a visual of `ratio`. With `fullFrame`
- * a phone shows the whole frame instead of cropping it like the app does.
+ * Lays out `device` on a stage of `width`×`height` for a visual of `ratio`. A device keeps
+ * `reserveTop` pixels free at the top of the stage, e.g. for a control lying over it there.
  */
-export function deviceGeometry(device: Device, width: number, height: number, ratio: number, fullFrame = false): DeviceGeometry {
+export function deviceGeometry(device: Device, width: number, height: number, ratio: number, reserveTop = 0): DeviceGeometry {
   const stage: Rect = { x: 0, y: 0, w: width, h: height };
   if (device === 'off') {
     const canvas = contain(stage, ratio);
     return { frame: null, screen: canvas, view: canvas, canvas };
   }
   const margin = STAGE_MARGIN * Math.min(width, height);
-  const area = inset(stage, margin, margin, margin, margin);
+  const area = inset(stage, margin, Math.max(margin, reserveTop), margin, margin);
 
   if (device === 'desktop') {
     // Body = screen + bezel + chin; the stand hangs below it.
@@ -121,5 +121,6 @@ export function deviceGeometry(device: Device, width: number, height: number, ra
   const bezel = (frame.w / (1 + 2 * PHONE_BEZEL)) * PHONE_BEZEL;
   const screen = inset(frame, bezel, bezel, bezel, bezel);
   const view = device === 'phone-clip' ? inset(screen, 0, 0, 0, screen.h * CLIP_NAV) : screen;
-  return { frame, screen, view, canvas: fullFrame ? contain(view, ratio) : cover(view, ratio) };
+  // Like the apps: the video fills the screen and long phones lose its sides.
+  return { frame, screen, view, canvas: cover(view, ratio) };
 }

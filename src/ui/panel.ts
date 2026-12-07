@@ -2,7 +2,7 @@ import { analysisSchema, type AudioFrame } from '../audio/analysis';
 import { messageOf } from '../errors';
 import type { Settings } from '../export/settings';
 import { webglAvailable } from '../render/gl';
-import { POST_EFFECT_KEYS, SHADER_BACKGROUNDS, backgroundSchema, effectsSchema } from '../render/schemas';
+import { OBJECT_LIGHT_ON, POST_EFFECT_KEYS, SHADER_BACKGROUNDS, backgroundSchema, effectsSchema } from '../render/schemas';
 import type { ParamPrimitive } from '../params/schema';
 import { BACKGROUND_PALETTES, FILTER_LOOKS, lookValues, type FilterLook } from './catalog';
 import { IMAGE_ACCEPT, decodeImage, type AppContext } from './context';
@@ -10,6 +10,7 @@ import { paletteRow, renderParams, rerender, type ExtraRow } from './controls';
 import { button, h, icon, pickFiles, uid, type IconName } from './dom';
 import { LayersTab } from './layersTab';
 import { ObjectLightStatus } from './objectLight';
+import { ObjectList } from './objectList';
 
 type TabId = Settings['tab'];
 
@@ -118,9 +119,11 @@ class SceneTab {
   readonly element = h('div', { class: 'tab-content' });
   private looks: [HTMLButtonElement, FilterLook][] = [];
   private readonly objectStatus: ObjectLightStatus;
+  private readonly objectList: ObjectList;
 
   constructor(private readonly app: AppContext) {
     this.objectStatus = new ObjectLightStatus(app);
+    this.objectList = new ObjectList(app);
     app.store.addEventListener('change', (event) => {
       const kind = (event as CustomEvent).detail;
       if (kind === 'structure' || kind === 'view') this.render();
@@ -137,6 +140,7 @@ class SceneTab {
     const note = (text: string) => h('p', { class: 'note' }, text);
 
     this.objectStatus.refresh();
+    this.objectList.refresh();
     const backgroundExtras: ExtraRow[] = [
       { group: 'Bild', element: this.imagePicker(), showIf: { key: 'mode', values: ['image'] }, essential: true },
       {
@@ -145,6 +149,12 @@ class SceneTab {
         showIf: { key: 'mode', values: ['image'] },
         essential: true,
         before: 'objectTempo',
+      },
+      {
+        group: 'Objekt-Licht',
+        element: this.objectList.element,
+        showIf: { key: 'mode', values: ['image'], and: OBJECT_LIGHT_ON },
+        essential: true,
       },
       {
         group: 'Hintergrund',

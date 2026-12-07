@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { describeCategory, NAMED_CATEGORIES } from './labels';
+import { describeCategory, NAMED_CATEGORIES, objectNames } from './labels';
 
 // The 133 COCO panoptic category ids (cocodataset/panopticapi, panoptic_coco_categories.json).
 const THINGS = [
@@ -29,5 +29,11 @@ describe('category names', () => {
   test('anything else gets a plain name instead of a model placeholder', () => {
     expect(describeCategory(12)).toEqual({ name: 'Objekt', thing: true });
     expect(describeCategory(230)).toEqual({ name: 'Fläche', thing: false });
+  });
+
+  test('repeated names in a list are numbered in order, single ones stay as they are', () => {
+    const names = objectNames([{ name: 'Himmel' }, { name: 'Person' }, { name: 'Boot' }, { name: 'Person' }]);
+    expect(names).toEqual(['Himmel', 'Person 1', 'Boot', 'Person 2']);
+    expect(objectNames([])).toEqual([]);
   });
 });

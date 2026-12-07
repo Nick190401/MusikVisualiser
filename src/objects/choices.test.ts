@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { MAX_LIT, selectObjects, type ObjectChoice } from './choices';
+import { MAX_LIT, selectObjects, setChoice, type ObjectChoice } from './choices';
 
 // Largest first: a person, the sky, a car, a road.
 const objects = [{ thing: true }, { thing: false }, { thing: true }, { thing: false }];
@@ -39,5 +39,14 @@ describe('object choices', () => {
     const many = Array.from({ length: 20 }, () => ({ thing: true }));
     const all = choose(many.map((_, index) => [index, { lit: true }] as [number, Partial<ObjectChoice>]));
     expect(selectObjects(many, auto, all)).toHaveLength(MAX_LIT);
+  });
+
+  test('changing a choice keeps its other parts; back to all automatic, it is dropped', () => {
+    const choices = new Map<number, ObjectChoice>();
+    setChoice(choices, 2, { lit: false });
+    setChoice(choices, 2, { reaction: 'treble' });
+    expect(choices.get(2)).toEqual({ lit: false, reaction: 'treble', color: null });
+    setChoice(choices, 2, { lit: null, reaction: 'inherit' });
+    expect(choices.has(2)).toBe(false);
   });
 });

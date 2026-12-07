@@ -109,6 +109,19 @@ export const settingsSchema = defineSchema({
     default: 'video',
   },
   advanced: { kind: 'boolean', label: 'Erweitert', group: 'Ansicht', default: false },
+  previewDevice: {
+    kind: 'select',
+    label: 'Vorschau',
+    group: 'Ansicht',
+    options: [
+      { value: 'auto', label: 'Gerät zum Ziel' },
+      { value: 'off', label: 'Nur Bild' },
+      { value: 'desktop', label: 'Desktop – Videoseite' },
+      { value: 'phone-music', label: 'Handy – Spotify Canvas' },
+      { value: 'phone-clip', label: 'Handy – Kurzvideo' },
+    ],
+    default: 'auto',
+  },
   tab: {
     kind: 'select',
     label: 'Reiter',

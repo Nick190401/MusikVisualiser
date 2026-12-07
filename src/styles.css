@@ -2592,3 +2592,620 @@ span.lyrics-time {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ---------- Device preview ---------- */
+
+.stage-tools {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 4px 3px 12px;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.6);
+  color: #d5d9e1;
+  font-size: var(--text-xs);
+}
+
+.stage-tools select {
+  min-height: 28px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: var(--text-xs);
+}
+
+.app.ui-hidden .stage-tools {
+  display: none;
+}
+
+.device {
+  position: absolute;
+  inset: 0;
+}
+
+.device-body,
+.device-stand,
+.device-screen,
+.device-view,
+.device-screen > .stage-canvas {
+  position: absolute;
+}
+
+.device-screen {
+  overflow: hidden;
+}
+
+.device-view {
+  background: #000;
+}
+
+.device-ui {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: #fff;
+  pointer-events: none;
+  line-height: 1.3;
+}
+
+.ui-glyph {
+  width: 1.4em;
+  height: 1.4em;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ui-glyph-filled {
+  fill: currentColor;
+  stroke: none;
+}
+
+.ui-bar-fill {
+  height: 100%;
+  background: #fff;
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+/* Phones: a modern body with thin bezels and a camera island. */
+.device[data-device^='phone'] .device-body {
+  border-radius: calc(var(--screen-w) * 0.16);
+  background: #0d0e11;
+  box-shadow:
+    inset 0 0 0 1px #30343d,
+    0 0 0 2px #17191d,
+    0 24px 60px rgb(0 0 0 / 0.55);
+}
+
+.device[data-device^='phone'] .device-screen {
+  border-radius: calc(var(--screen-w) * 0.13);
+  background: #000;
+}
+
+.device[data-device^='phone'] .device-ui {
+  font-size: calc(var(--screen-w) * 0.04);
+}
+
+.device[data-device^='phone'] .device-ui::before {
+  content: '';
+  position: absolute;
+  top: calc(var(--screen-w) * 0.028);
+  left: 50%;
+  z-index: 1;
+  width: 30%;
+  height: calc(var(--screen-w) * 0.075);
+  border-radius: 999px;
+  background: #000;
+  transform: translateX(-50%);
+}
+
+.ui-status {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 3.2em;
+  padding: 0 2em;
+  font-size: 0.85em;
+  font-weight: 600;
+}
+
+.ui-status-icons {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+}
+
+.ui-signal {
+  width: 1.1em;
+  height: 0.75em;
+  border-radius: 0.15em;
+  background: linear-gradient(90deg, #fff 0 20%, transparent 20% 27%, #fff 27% 47%, transparent 47% 54%, #fff 54% 74%, transparent 74% 81%, #fff 81%);
+  clip-path: polygon(0 100%, 100% 0, 100% 100%);
+}
+
+.ui-battery {
+  position: relative;
+  width: 1.7em;
+  height: 0.8em;
+  border: 1.5px solid rgb(255 255 255 / 0.8);
+  border-radius: 0.25em;
+}
+
+.ui-battery::after {
+  content: '';
+  position: absolute;
+  inset: 1px 30% 1px 1px;
+  border-radius: 0.12em;
+  background: #fff;
+}
+
+/* A music app's "now playing" with the Canvas behind it. */
+.ui-top {
+  position: absolute;
+  top: 3.4em;
+  left: 1.3em;
+  right: 1.3em;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: center;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.5);
+}
+
+.ui-top-label {
+  font-size: 0.62em;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.85;
+}
+
+.ui-top-name {
+  font-size: 0.82em;
+  font-weight: 700;
+}
+
+.ui-bottom {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 6em 1.5em 2.2em;
+  background: linear-gradient(transparent, rgb(0 0 0 / 0.72) 42%);
+}
+
+.ui-track {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8em;
+}
+
+.ui-titles {
+  min-width: 0;
+}
+
+.ui-title,
+.ui-artist,
+.ui-sound,
+.ui-caption-text,
+.ui-page-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ui-title {
+  font-size: 1.2em;
+  font-weight: 700;
+}
+
+.ui-artist {
+  font-size: 0.9em;
+  opacity: 0.75;
+}
+
+.ui-bar {
+  height: 0.22em;
+  margin-top: 1em;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.3);
+}
+
+.ui-times {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.4em;
+  font-size: 0.68em;
+  opacity: 0.75;
+}
+
+.ui-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 0.7em;
+}
+
+.ui-controls > .ui-glyph {
+  width: 1.5em;
+  height: 1.5em;
+}
+
+.ui-play {
+  display: grid;
+  place-items: center;
+  width: 3.4em;
+  height: 3.4em;
+  border-radius: 50%;
+  background: #fff;
+  color: #000;
+}
+
+.ui-play .ui-glyph {
+  width: 1.5em;
+  height: 1.5em;
+}
+
+/* A short-video app: action column on the right, caption at the bottom, tab bar below. */
+.ui-actions {
+  position: absolute;
+  right: 0.8em;
+  bottom: 14%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.2em;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.55));
+}
+
+.ui-actions > .ui-glyph {
+  width: 2em;
+  height: 2em;
+}
+
+.ui-avatar,
+.ui-disc,
+.ui-page-avatar {
+  overflow: hidden;
+  border-radius: 50%;
+  background: #333;
+}
+
+.ui-avatar {
+  width: 2.8em;
+  height: 2.8em;
+  border: 2px solid #fff;
+}
+
+.ui-disc {
+  width: 2.6em;
+  height: 2.6em;
+  border: 0.45em solid #222;
+  animation: ui-spin 6s linear infinite;
+}
+
+.ui-avatar-image,
+.ui-disc-image,
+.ui-page-avatar-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+@keyframes ui-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-disc {
+    animation: none;
+  }
+}
+
+.ui-caption {
+  position: absolute;
+  left: 1em;
+  right: 4.6em;
+  bottom: 10.5%;
+  display: grid;
+  gap: 0.3em;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.6);
+}
+
+.ui-handle {
+  font-weight: 700;
+}
+
+.ui-caption-text {
+  font-size: 0.9em;
+}
+
+.ui-sound {
+  font-size: 0.8em;
+  opacity: 0.9;
+}
+
+.ui-sound > div {
+  display: inline;
+}
+
+.ui-clip-bar {
+  position: absolute;
+  inset: auto 0 7.5%;
+  height: 0.14em;
+  background: rgb(255 255 255 / 0.25);
+}
+
+.ui-nav {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  border-top: 1px solid rgb(255 255 255 / 0.12);
+  background: #000;
+}
+
+.ui-nav > .ui-glyph {
+  width: 1.5em;
+  height: 1.5em;
+  opacity: 0.9;
+}
+
+/* Desktop: a monitor on a stand with a video page; the player shows every format whole. */
+.device[data-device='desktop'] .device-body {
+  border-radius: calc(var(--screen-w) * 0.012);
+  background: #121418;
+  box-shadow:
+    inset 0 0 0 1px #2c3038,
+    0 30px 70px rgb(0 0 0 / 0.55);
+}
+
+.device[data-device='desktop'] .device-screen {
+  background: #0f0f10;
+}
+
+.device[data-device='desktop'] .device-ui {
+  font-size: calc(var(--screen-w) * 0.0135);
+}
+
+.device-stand::before,
+.device-stand::after {
+  content: '';
+  position: absolute;
+}
+
+.device-stand::before {
+  top: 0;
+  left: 45%;
+  width: 10%;
+  height: 72%;
+  background: linear-gradient(#2a2d33, #1b1d21);
+}
+
+.device-stand::after {
+  bottom: 0;
+  left: 33%;
+  width: 34%;
+  height: 28%;
+  border-radius: 999px 999px 6px 6px;
+  background: #24272d;
+}
+
+.ui-page {
+  position: absolute;
+  inset: 0;
+  color: #f1f1f1;
+}
+
+.ui-page-bar {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 1.2em;
+  height: 6.5%;
+  padding: 0 1.4em;
+}
+
+.ui-page-search {
+  flex: 0 1 38%;
+  height: 58%;
+  margin: 0 auto;
+  border: 1px solid #333;
+  border-radius: 999px;
+  background: #121212;
+}
+
+.ui-page-dot {
+  width: 2em;
+  height: 2em;
+  border-radius: 50%;
+  background: #3a3f47;
+}
+
+.ui-player,
+.ui-page-info,
+.ui-page-side {
+  position: absolute;
+}
+
+.ui-player-bar {
+  position: absolute;
+  inset: auto 1em 0.9em;
+  height: 0.25em;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.3);
+}
+
+.ui-page-info {
+  display: grid;
+  align-content: start;
+  gap: 0.8em;
+  padding-top: 1em;
+}
+
+.ui-page-title {
+  font-size: 1.45em;
+  font-weight: 700;
+}
+
+.ui-page-channel {
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
+}
+
+.ui-page-avatar {
+  width: 2.8em;
+  height: 2.8em;
+}
+
+.ui-page-artist {
+  font-weight: 600;
+}
+
+.ui-page-actions {
+  display: flex;
+  gap: 0.6em;
+}
+
+.ui-pill {
+  width: 6em;
+  height: 2.3em;
+  border-radius: 999px;
+  background: #272727;
+}
+
+.ui-page-side {
+  display: flex;
+  flex-direction: column;
+  gap: 1em;
+  padding: 0 1.6em;
+}
+
+.ui-side-item {
+  display: flex;
+  gap: 0.8em;
+}
+
+.ui-side-thumb {
+  width: 45%;
+  aspect-ratio: 16 / 9;
+  border-radius: 0.5em;
+  background: #222;
+}
+
+.ui-side-lines {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.5em;
+  padding-top: 0.3em;
+}
+
+.ui-line {
+  height: 0.8em;
+  border-radius: 0.3em;
+  background: #2a2a2a;
+}
+
+.ui-line-short {
+  width: 60%;
+}
+
+/* ---------- Object list ---------- */
+
+.object-list-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.object-list-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.object-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 8px 0 6px;
+  padding: 0;
+  list-style: none;
+}
+
+.object-row {
+  display: grid;
+  grid-template-areas:
+    'thumb name'
+    'thumb more';
+  grid-template-columns: 36px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 10px;
+  padding: 6px;
+  border-radius: var(--radius);
+}
+
+.object-row:hover,
+.object-row:focus-within {
+  background: var(--surface-2);
+}
+
+.object-thumb {
+  grid-area: thumb;
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+  background: repeating-conic-gradient(#2a2e37 0 25%, #1f232b 0 50%) 0 0 / 10px 10px;
+}
+
+.object-name {
+  display: flex;
+  grid-area: name;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  cursor: pointer;
+}
+
+.object-more {
+  grid-area: more;
+  color: var(--text-dim);
+  font-size: var(--text-xs);
+}
+
+.object-more summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  cursor: pointer;
+}
+
+.object-more-body {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 8px;
+  padding: 6px 0 4px;
+}
+
+.object-own {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}

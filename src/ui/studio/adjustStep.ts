@@ -144,7 +144,8 @@ export class AdjustStep {
       const lightId = uid('object-light');
       const light = h('input', { type: 'checkbox', role: 'switch', class: 'switch', id: lightId, checked: bg.objectMode !== 'off' });
       light.addEventListener('change', () => {
-        app.store.scene.background.objectMode = light.checked ? 'cycle' : 'off';
+        // A Canvas moves without the music, so its objects take turns by time instead of by beat.
+        app.store.scene.background.objectMode = light.checked ? (app.settings.goal === 'canvas' ? 'drift' : 'cycle') : 'off';
         this.changed('structure');
       });
       this.objectStatus.refresh();
@@ -161,7 +162,7 @@ export class AdjustStep {
           h(
             'label',
             { for: lightId },
-            'Objekte im Bild leuchten im Takt (KI)',
+            app.settings.goal === 'canvas' ? 'Objekte im Bild leuchten nacheinander (KI)' : 'Objekte im Bild leuchten im Takt (KI)',
             h('span', { class: 'hint' }, 'Die KI läuft auf deinem Gerät. Beim ersten Mal lädt die Seite dafür ein Modell (rund 87 MB).'),
           ),
           light,

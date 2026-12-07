@@ -4,7 +4,7 @@ import { DemoFrame } from './audio/demo';
 import { AudioEngine, isAudioFile } from './audio/engine';
 import { messageOf } from './errors';
 import { aspectRatio, migrateSettings, settingsSchema } from './export/settings';
-import { sanitizeParams } from './params/schema';
+import { sanitizeParams, sanitizeValue } from './params/schema';
 import { LyricsLibrary, shiftedLines, trackKey } from './lyrics/store';
 import { ObjectFinder } from './objects/finder';
 import { Renderer } from './render/renderer';
@@ -13,6 +13,8 @@ import { sanitizeScene } from './scene/scene';
 import { loadSettings, loadStoredScene, storeScene, storeSettings } from './scene/storage';
 import { SceneStore } from './scene/store';
 import { decodeImage, type AppContext, type Assets } from './ui/context';
+import { DevicePreview } from './ui/device/frame';
+import { deviceGeometry, MIN_DEVICE_STAGE, resolveDevice, type Device } from './ui/device/geometry';
 import { button, h, icon, pickFiles, trackTitle } from './ui/dom';
 import { LyricsDialog } from './ui/lyricsDialog';
 import { CoverService } from './ui/studio/cover';
@@ -22,6 +24,8 @@ import { Toaster } from './ui/toast';
 
 const AUDIO_ACCEPT = 'audio/*,.mp3,.wav,.ogg,.oga,.opus,.flac,.m4a,.aac,.weba,.webm,.mp4';
 const MAX_PREVIEW_PIXELS = 3840 * 2160;
+// Height of the view choice on the stage plus its margins (see .stage-tools).
+const STAGE_TOOLS_SPACE = 52;
 
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const settings = sanitizeParams(settingsSchema, migrateSettings(loadSettings()));
@@ -108,6 +112,9 @@ const app: AppContext = {
     store.changed('view');
   },
   objectFinder: new ObjectFinder(assets.objects),
+  highlightObject(index) {
+    renderer.highlight = index;
+  },
 };
 coverService = new CoverService(app);
 
@@ -153,7 +160,19 @@ function nudgeReveal(): void {
 /** Without a source the preview moves to a demo beat; this says so on the stage. */
 const demoChip = h('p', { class: 'stage-chip', 'aria-hidden': 'true' }, 'Beispiel-Takt');
 const dropHint = h('div', { class: 'drop-hint', 'aria-hidden': 'true' });
-const stage = h('main', { class: 'stage' }, canvas, demoChip);
+const device = new DevicePreview(canvas);
+let shownDevice: Device = 'off';
+const previewChoice = h(
+  'select',
+  {},
+  ...settingsSchema.previewDevice.options.map((option) => h('option', { value: option.value, selected: option.value === settings.previewDevice }, option.label)),
+);
+previewChoice.addEventListener('change', () => {
+  settings.previewDevice = sanitizeValue(settingsSchema.previewDevice, previewChoice.value) as typeof settings.previewDevice;
+  app.settingsChanged();
+});
+const stageTools = h('label', { class: 'stage-tools' }, h('span', {}, 'Vorschau'), previewChoice);
+const stage = h('main', { class: 'stage' }, device.element, demoChip, stageTools);
 
 let exporting = false;
 const lyricsDialog = new LyricsDialog(app);
@@ -196,14 +215,20 @@ function layout(): void {
   const rect = stage.getBoundingClientRect();
   if (rect.width < 2 || rect.height < 2) return;
   const ratio = aspectRatio(settings.aspect, rect.width / rect.height);
-  let width = rect.width;
-  let height = width / ratio;
-  if (height > rect.height) {
-    height = rect.height;
-    width = height * ratio;
-  }
-  canvas.style.width = `${width}px`;
-  canvas.style.height = `${height}px`;
+  shownDevice = resolveDevice(settings.previewDevice, {
+    goal: settings.goal,
+    aspect: settings.aspect,
+    stageWidth: rect.width,
+    fullscreen: document.fullscreenElement !== null,
+    uiHidden: root.classList.contains('ui-hidden'),
+  });
+  // On a narrow stage there is no room for a device, so its choice is not offered either.
+  stageTools.hidden = rect.width < MIN_DEVICE_STAGE;
+  previewChoice.value = settings.previewDevice;
+  // A device leaves the stage's top free for the view choice lying over it there.
+  const geometry = deviceGeometry(shownDevice, rect.width, rect.height, ratio, stageTools.hidden ? 0 : STAGE_TOOLS_SPACE);
+  device.apply(shownDevice, geometry);
+  const { w: width, h: height } = geometry.canvas;
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const over = Math.sqrt((width * dpr * height * dpr) / MAX_PREVIEW_PIXELS);
   const scale = over > 1 ? dpr / over : dpr;
@@ -266,6 +291,8 @@ document.addEventListener('fullscreenchange', () => {
   playback.setFullscreen(active);
   // Esc ends fullscreen without reaching the page; the live show's hidden interface returns with it.
   if (!active && root.classList.contains('ui-hidden')) setInterfaceHidden(false);
+  // Fullscreen shows the plain picture, never a device around it.
+  layout();
 });
 
 // Drag and drop: audio plays; a picture becomes the cover of a Canvas, else the background.
@@ -416,6 +443,7 @@ const demo = new DemoFrame();
 const silence = createSilentFrame();
 let last = performance.now();
 let time = 0;
+let deviceInfoAt = Number.NEGATIVE_INFINITY;
 let failed = false;
 function loop(now: number): void {
   requestAnimationFrame(loop);
@@ -438,7 +466,19 @@ function loop(now: number): void {
   }
   try {
     renderer.render(store.scene, frame, time, dt, !canvasGoal && engine.source === 'file' ? engine.element.currentTime : null);
-    if (settings.goal === 'canvas' && settings.aspect === '9:16') drawPhoneGuide();
+    // A phone frame shows the crop itself; the lines are for the plain picture only.
+    if (settings.goal === 'canvas' && settings.aspect === '9:16' && shownDevice === 'off' && !root.classList.contains('ui-hidden')) drawPhoneGuide();
+    if (shownDevice !== 'off' && now - deviceInfoAt > 250) {
+      deviceInfoAt = now;
+      const file = engine.source === 'file';
+      device.setInfo({
+        title: assets.title,
+        cover: app.cover.previewImage,
+        time: file ? engine.element.currentTime : 0,
+        duration: file ? engine.element.duration : 0,
+        playing: engine.source !== 'none' && !engine.element.paused,
+      });
+    }
     failed = false;
   } catch (error) {
     // Keep the loop alive, but report a broken frame only once.
