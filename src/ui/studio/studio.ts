@@ -33,7 +33,7 @@ function intro(step: StepId, goal: Goal, advanced: boolean): string {
     case 'finish': {
       const finish = goalInfo(goal).finish;
       if (finish === 'live') return 'Starte die Show im Vollbild.';
-      if (finish === 'canvas') return 'Länge und Stelle wählen, dann wird die Schleife berechnet.';
+      if (finish === 'canvas') return 'Länge wählen, dann wird die Schleife berechnet.';
       return 'Qualität und Bereich wählen, dann wird das Video berechnet.';
     }
   }

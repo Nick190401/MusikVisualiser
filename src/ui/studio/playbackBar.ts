@@ -109,7 +109,9 @@ export class PlaybackBar {
             ? playlist
               ? `${track.name} (${track.index + 1}/${track.total})`
               : track.name
-            : 'Beispiel-Takt: noch kein Song gewählt';
+            : settings.goal === 'canvas'
+              ? 'Kein Song gewählt – der Canvas braucht keinen'
+              : 'Beispiel-Takt: noch kein Song gewählt';
     this.title.title = this.title.textContent;
     this.change.textContent = engine.source === 'none' ? (settings.goal === 'live' ? 'Quelle wählen' : 'Song wählen') : 'ändern';
     this.change.setAttribute('aria-label', engine.source === 'none' ? this.change.textContent : 'Quelle ändern');

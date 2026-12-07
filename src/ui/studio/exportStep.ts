@@ -43,7 +43,7 @@ export interface ExportHooks {
 
 interface Plan {
   readonly canvas: boolean;
-  /** null: a Canvas without a track, moved by a steady demo beat. */
+  /** The track to analyse; always null for a Canvas, which never follows the song. */
   readonly file: File | null;
   readonly from: number;
   readonly to: number;
@@ -84,14 +84,18 @@ export class ExportStep {
       this.element.replaceChildren(this.notice(waiting, null));
       return;
     }
-    const file = app.engine.currentFile;
-    if (finish === 'canvas' && this.coverMissing()) {
-      this.element.replaceChildren(
-        this.notice('Für den Canvas fehlt noch das Cover.', button([icon('image'), 'Cover wählen…'], () => void app.cover.choose().then(() => this.render()), { class: 'btn btn-primary' })),
-      );
+    if (finish === 'canvas') {
+      if (this.coverMissing()) {
+        this.element.replaceChildren(
+          this.notice('Für den Canvas fehlt noch das Cover.', button([icon('image'), 'Cover wählen…'], () => void app.cover.choose().then(() => this.render()), { class: 'btn btn-primary' })),
+        );
+      } else {
+        this.renderCanvasForm();
+      }
       return;
     }
-    if (finish === 'video' && !file) {
+    const file = app.engine.currentFile;
+    if (!file) {
       this.element.replaceChildren(
         this.notice(
           'Für ein Video brauchst du einen Song.',
@@ -100,21 +104,17 @@ export class ExportStep {
       );
       return;
     }
-    let duration = 0;
-    if (file) {
-      this.element.replaceChildren(h('p', { class: 'hint', role: 'status' }, 'Song wird geprüft …'));
-      const media = app.engine.element;
-      duration = Number.isFinite(media.duration) ? media.duration : await probeDuration(file).catch(() => Number.NaN);
-      if (token !== this.renderToken) return;
-      if (!Number.isFinite(duration) || duration <= 0) {
-        this.element.replaceChildren(
-          this.notice('Die Länge des Songs ist noch unbekannt.', button('Erneut prüfen', () => void this.render(), { class: 'btn' })),
-        );
-        return;
-      }
+    this.element.replaceChildren(h('p', { class: 'hint', role: 'status' }, 'Song wird geprüft …'));
+    const media = app.engine.element;
+    const duration = Number.isFinite(media.duration) ? media.duration : await probeDuration(file).catch(() => Number.NaN);
+    if (token !== this.renderToken) return;
+    if (!Number.isFinite(duration) || duration <= 0) {
+      this.element.replaceChildren(
+        this.notice('Die Länge des Songs ist noch unbekannt.', button('Erneut prüfen', () => void this.render(), { class: 'btn' })),
+      );
+      return;
     }
-    if (finish === 'canvas') this.renderCanvasForm(file, duration);
-    else if (file) this.renderVideoForm(file, duration);
+    this.renderVideoForm(file, duration);
   }
 
   private notice(text: string, action: HTMLElement | null): HTMLElement {
@@ -280,42 +280,20 @@ export class ExportStep {
     update();
   }
 
-  private renderCanvasForm(file: File | null, duration: number): void {
+  /** A Canvas loops beside the whole song on Spotify, so it never uses the track or a part of it. */
+  private renderCanvasForm(): void {
     const { settings } = this.app;
-    const startId = uid('start');
-    const lead = () => (settings.canvasLoop ? CANVAS_CROSSFADE : 0);
-    // The loop replays the moment just before the start, so the start needs that much room.
-    const playhead = this.app.engine.element.currentTime;
-    const initial = Math.max(lead(), Math.min(playhead > 1 ? playhead : duration * 0.3, duration - settings.canvasLength));
-    const start = h('input', { type: 'number', id: startId, min: 0, max: duration.toFixed(1), step: 0.1, value: initial.toFixed(1) });
-    const startHint = h('span', { class: 'time-hint' });
-    const startError = h('p', { class: 'field-error', hidden: true });
     const summary = h('p', { class: 'summary', role: 'status' });
     const turns = h('p', { class: 'hint', hidden: true });
     const create = h('button', { type: 'submit', class: 'btn btn-primary btn-block' }, icon('film'), 'Canvas erstellen');
 
     const update = () => {
       const length = settings.canvasLength;
-      const from = Number(start.value);
-      let error = '';
-      if (file) {
-        const latest = duration - length;
-        if (latest < lead()) error = 'Der Song ist für diese Canvas-Länge zu kurz.';
-        else if (!Number.isFinite(from) || from < lead() - 1e-6 || from > latest + 0.05) {
-          error = `Wähle einen Start zwischen ${lead().toLocaleString('de-DE')} und ${(Math.floor(latest * 10) / 10).toLocaleString('de-DE')} Sekunden.`;
-        }
-      }
-      startHint.textContent = formatTime(from);
-      startError.hidden = error === '';
-      startError.textContent = error;
-      start.setAttribute('aria-invalid', String(error !== ''));
-      create.disabled = error !== '';
       const { width, height } = canvasSize(settings);
       const bytes = estimateBytes(length, canvasBitrate(width, height), false);
       summary.textContent = `${width} × ${height} · ${CANVAS_FPS} fps · ${length.toLocaleString('de-DE')} s · ohne Ton · ca. ${formatBytes(bytes)}`;
       turns.hidden = !settings.canvasLoop || !this.rotationsChange(length);
     };
-    start.addEventListener('input', update);
 
     const options = renderParams(settingsSchema, settings, {
       only: ['canvasLength', 'canvasSize', 'canvasLoop'],
@@ -330,27 +308,16 @@ export class ExportStep {
     const form = h(
       'form',
       { class: 'export-form' },
-      file
-        ? h('p', { class: 'export-source' }, icon('music'), h('span', {}, h('strong', {}, file.name), ` · ${formatTime(duration)}`))
-        : h('p', { class: 'export-source' }, icon('music'), h('span', {}, 'Ohne Song: Die Bewegung folgt einem gleichmäßigen Takt.')),
+      h('p', { class: 'export-source' }, icon('phone'), h('span', {}, 'Reagiert nicht auf Musik: Spotify spielt den Canvas stumm in Schleife zum ganzen Song. Spektrum- und Beat-Ebenen bleiben darin ruhig.')),
       options,
-      file
-        ? h(
-            'div',
-            { class: 'range-fields' },
-            h('div', { class: 'range-field' }, h('label', { for: startId }, 'Stelle im Song (s)'), start, startHint),
-            startError,
-          )
-        : null,
       summary,
       turns,
       create,
-      h('p', { class: 'hint' }, 'Spotify zeigt den Canvas stumm zum laufenden Song. Hochladen kannst du ihn bei Spotify for Artists beim jeweiligen Song.'),
+      h('p', { class: 'hint' }, 'Hochladen kannst du ihn bei Spotify for Artists beim jeweiligen Song.'),
     );
     form.addEventListener('submit', (event) => {
       event.preventDefault();
-      const from = file ? Number(start.value) : 0;
-      void this.start({ canvas: true, file, from, to: from + settings.canvasLength });
+      void this.start({ canvas: true, file: null, from: 0, to: settings.canvasLength });
     });
     this.element.replaceChildren(form);
     update();
@@ -391,7 +358,8 @@ export class ExportStep {
     const { canvas } = plan;
     const { width, height } = canvas ? canvasSize(settings) : outputSize(settings, this.hooks.viewportRatio());
     const container = canvas ? 'mp4' : settings.container;
-    const base = safeFileName(plan.file?.name ?? this.app.assets.cover?.name ?? 'canvas');
+    const named = plan.file ?? (canvas ? this.app.engine.currentFile : null);
+    const base = safeFileName(named?.name ?? this.app.assets.cover?.name ?? 'canvas');
     const fileName = canvas ? `${base}-spotify-canvas-${width}x${height}.mp4` : `${base}-${width}x${height}.${container}`;
 
     // The save dialog needs the click's user activation, so it opens before any other await.

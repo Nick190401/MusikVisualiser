@@ -80,7 +80,7 @@ export class StartStep {
           'p',
           { class: 'hint' },
           optional
-            ? 'Ohne Song bewegt sich der Canvas zu einem gleichmäßigen Takt.'
+            ? 'Nur zum Mithören beim Gestalten: Der Canvas selbst reagiert nicht auf Musik.'
             : 'MP3, WAV, FLAC, M4A und mehr. Mehrere Dateien werden eine Wiedergabeliste. Der Song bleibt auf deinem Gerät.',
         ),
       );

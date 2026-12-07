@@ -111,9 +111,9 @@ JSON-Datei exportieren und importieren. Bilder sind nicht Teil von Looks.
   zeigt nur der Upload.
 - Nahtlose Schleife: Das Ende blendet in eine exakte Wiederholung der Momente vor dem
   Start über. Drehungen machen dafür ganze Umdrehungen pro Durchlauf.
-- Die Vorlagen reagieren nicht auf Musik, denn Spotify spielt den Canvas unabhängig vom Song
-  in Schleife: Alles bewegt sich gleichmäßig für sich. Ohne geöffneten Song gilt das für jede
-  Ebene.
+- Der Canvas reagiert nicht auf Musik, denn Spotify spielt ihn unabhängig vom Song in
+  Schleife: Alles bewegt sich gleichmäßig für sich, auch in der Vorschau. Ein geöffneter Song
+  dient nur zum Mithören.
 - Die Vorschau zeigt, wo sehr lange Handys den Rand abschneiden.
 
 **Songtext** (Schritt „Anpassen“: „Songtext einblenden“, oder Ebene „Songtext“)

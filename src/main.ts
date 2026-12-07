@@ -1,5 +1,5 @@
 import './styles.css';
-import { Analyzer, NodeSampleSource, type AudioFrame } from './audio/analysis';
+import { Analyzer, NodeSampleSource, createSilentFrame, type AudioFrame } from './audio/analysis';
 import { DemoFrame } from './audio/demo';
 import { AudioEngine, isAudioFile } from './audio/engine';
 import { messageOf } from './errors';
@@ -76,6 +76,7 @@ const app: AppContext = {
     }, 300);
     if (!ready) return;
     root.classList.toggle('panel-closed', !settings.panel);
+    updateDemoChip();
     playback.update();
     studio.update();
     layout();
@@ -233,14 +234,18 @@ let analyzer: Analyzer | null = null;
 engine.addEventListener('graph', () => {
   if (engine.tap) analyzer = new Analyzer(new NodeSampleSource(engine.tap));
 });
+/** Names the stand-in beat while no source plays; a Canvas has none, it never follows music. */
+function updateDemoChip(): void {
+  demoChip.hidden = engine.source !== 'none' || settings.goal === 'canvas';
+}
 engine.addEventListener('change', () => {
-  demoChip.hidden = engine.source !== 'none';
+  updateDemoChip();
   const track = engine.track;
   assets.title = track ? trackTitle(track.name) : '';
   refreshLyrics();
 });
 engine.addEventListener('notice', (event) => toaster.show((event as CustomEvent<string>).detail));
-demoChip.hidden = engine.source !== 'none';
+updateDemoChip();
 
 let saveTimer = 0;
 store.addEventListener('change', (event) => {
@@ -408,6 +413,7 @@ function drawPhoneGuide(): void {
 }
 
 const demo = new DemoFrame();
+const silence = createSilentFrame();
 let last = performance.now();
 let time = 0;
 let failed = false;
@@ -418,7 +424,12 @@ function loop(now: number): void {
   if (exporting) return;
   time += dt;
   let frame: AudioFrame;
-  if (analyzer && engine.source !== 'none') {
+  // Spotify loops a Canvas beside the whole song without following it, so its preview ignores
+  // the music (and the song position) just like its export does.
+  const canvasGoal = settings.goal === 'canvas';
+  if (canvasGoal) {
+    frame = silence;
+  } else if (analyzer && engine.source !== 'none') {
     analyzer.update(dt, store.scene.audio);
     frame = analyzer;
   } else {
@@ -426,7 +437,7 @@ function loop(now: number): void {
     frame = demo;
   }
   try {
-    renderer.render(store.scene, frame, time, dt, engine.source === 'file' ? engine.element.currentTime : null);
+    renderer.render(store.scene, frame, time, dt, !canvasGoal && engine.source === 'file' ? engine.element.currentTime : null);
     if (settings.goal === 'canvas' && settings.aspect === '9:16') drawPhoneGuide();
     failed = false;
   } catch (error) {

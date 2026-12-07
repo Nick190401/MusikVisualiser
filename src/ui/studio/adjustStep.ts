@@ -220,7 +220,8 @@ export class AdjustStep {
 
   private motionSection(syncs: (() => void)[]): HTMLElement {
     const { app } = this;
-    const reaction = this.slider(
+    // A Canvas never follows the music, so it has no reaction to set.
+    const reaction = app.settings.goal === 'canvas' ? null : this.slider(
       'Reaktion auf die Musik',
       0,
       REACTIONS.length - 1,
@@ -242,7 +243,9 @@ export class AdjustStep {
       (value) => (value === 0 ? 'aus' : `${Math.round(value * 50)} %`),
       ['aus', 'stark'],
     );
-    syncs.push(reaction.sync, glow.sync);
+    syncs.push(glow.sync);
+    if (!reaction) return this.section('Licht', glow.row);
+    syncs.push(reaction.sync);
     return this.section('Bewegung und Licht', reaction.row, glow.row);
   }
 
@@ -260,7 +263,10 @@ export class AdjustStep {
       rows.push(h('div', { class: 'switch-row' }, h('label', { for: id }, label, hint ? h('span', { class: 'hint' }, hint) : null), input));
     };
     add('text', 'Songtitel einblenden', 'Der Name der Audiodatei, änderbar unter „Alle Einstellungen“.');
-    add('lyrics', 'Songtext einblenden', hasSong ? 'Läuft Wort für Wort mit.' : 'Öffne zuerst einen Song (Schritt Start).', !hasSong);
+    // Lyrics follow the song position, which a Canvas never uses.
+    if (app.settings.goal !== 'canvas') {
+      add('lyrics', 'Songtext einblenden', hasSong ? 'Läuft Wort für Wort mit.' : 'Öffne zuerst einen Song (Schritt Start).', !hasSong);
+    }
     add('image', 'Bild in der Mitte', 'Cover oder Logo.');
     return this.section('Text und Bild', ...rows);
   }
