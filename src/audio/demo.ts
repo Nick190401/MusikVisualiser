@@ -14,8 +14,7 @@ function mean(values: Float32Array, from: number, to: number): number {
 
 /**
  * A deterministic stand-in for music (120 BPM kick, moving mids, hi-hats), so preset
- * thumbnails look alive and identical on every render, and a Canvas can be made without
- * a track. Negative times (export warm-up) are allowed.
+ * thumbnails look alive and identical on every render.
  */
 export class DemoFrame implements AudioFrame {
   readonly spectrum = new Float32Array(BINS);

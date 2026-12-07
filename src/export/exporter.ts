@@ -11,8 +11,7 @@ import {
   getFirstEncodableVideoCodec,
   type VideoCodec,
 } from 'mediabunny';
-import { Analyzer, BufferSampleSource, type AudioFrame } from '../audio/analysis';
-import { DemoFrame } from '../audio/demo';
+import { Analyzer, BufferSampleSource, createSilentFrame, type AudioFrame } from '../audio/analysis';
 import { UserFacingError } from '../errors';
 import { randomSeed } from '../render/random';
 import { Renderer, type RenderAssets } from '../render/renderer';
@@ -41,7 +40,10 @@ const VIDEO_CODECS = {
 const AUDIO_CODECS = { mp4: ['aac', 'opus'], webm: ['opus'] } as const;
 
 export interface ExportJob {
-  /** The track to analyse (and embed); null drives the visuals with a steady demo beat. */
+  /**
+   * The track to analyse (and embed). null renders without music, so only time moves the
+   * visuals: a Spotify Canvas loops beside the song and must not follow any part of it.
+   */
   readonly file: File | null;
   readonly scene: Scene;
   readonly width: number;
@@ -238,6 +240,7 @@ async function encode(job: ExportJob): Promise<ExportResult> {
   const first = -(blendFrames + warmUp);
   if (blendFrames > 0) snapToLoop(scene, frames * dt);
   const mono = audio ? mixToMono(audio) : null;
+  const silence = createSilentFrame();
   const seed = randomSeed();
 
   /** A renderer with its own analysis. Two passes with the same seed draw identical frames. */
@@ -247,20 +250,16 @@ async function encode(job: ExportJob): Promise<ExportResult> {
     renderer.resize(width, height);
     const source = audio && mono ? new BufferSampleSource(mono, audio.sampleRate) : null;
     const analyzer = source ? new Analyzer(source) : null;
-    const demo = analyzer ? null : new DemoFrame();
     return {
       canvas,
       renderer,
       render(index: number) {
         const t = index * dt;
-        let frame: AudioFrame;
+        let frame: AudioFrame = silence;
         if (source && analyzer) {
           source.seek(start + t);
           analyzer.update(dt, scene.audio);
           frame = analyzer;
-        } else {
-          (demo as DemoFrame).update(t, dt);
-          frame = demo as DemoFrame;
         }
         renderer.render(scene, frame, t, dt, audio ? start + t : null);
       },
