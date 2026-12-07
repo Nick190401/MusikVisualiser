@@ -29,11 +29,18 @@ export class ObjectFinder extends EventTarget {
   start(image: ImageBitmap): void {
     const current = this.states.get(image);
     if (current?.status === 'running' || current?.status === 'done') return;
-    // A run for another picture gives way and starts again when that picture is shown.
-    this.stop(false);
+    // A run for another picture gives way and starts again when that picture is shown. The new
+    // run is in place before anyone hears of the change, so a listener that starts the shown
+    // picture again finds it running instead of starting a second worker.
+    const previous = this.job;
     const controller = new AbortController();
     this.job = { image, controller };
-    this.set(image, { status: 'running', progress: null });
+    this.states.set(image, { status: 'running', progress: null });
+    if (previous) {
+      previous.controller.abort();
+      this.states.delete(previous.image);
+    }
+    this.dispatchEvent(new Event('change'));
     void this.run(image, controller.signal);
   }
 

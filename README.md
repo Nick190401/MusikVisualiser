@@ -148,11 +148,19 @@ JSON-Datei exportieren und importieren. Bilder sind nicht Teil von Looks.
   Autos und weitere Dinge sowie Flächen wie Himmel, Bäume, Straße oder Wände. Das läuft
   auf diesem Gerät; das Bild verlässt den Browser nicht. Ein Bild braucht einige Sekunden.
 - Die gefundenen Objekte leuchten mit der Musik auf: reihum oder zufällig im Takt, alle im
-  Takt oder nach Klang (große Objekte folgen dem Bass, kleine den Höhen). Ein Objekt kommt
-  dabei aus der Abdunklung zurück, hellt auf und bekommt einen Lichthof.
-- Einstellbar: Aufhellen, Lichthof, Nachglühen, nur Dinge oder nur Flächen, höchstens wie
-  viele Objekte (die größten zuerst). Große Flächen leuchten gedämpft, damit nicht das
-  ganze Bild blitzt; bei „Bewegung reduzieren“ leuchtet in der Vorschau nichts.
+  Takt, nach Klang (große Objekte folgen dem Bass, kleine den Höhen) oder alle mit dem Bass,
+  den Mitten oder den Höhen. „Wandern“ reicht das Licht ohne Musik in einstellbarem Tempo
+  von Objekt zu Objekt weiter, etwa für einen Spotify Canvas.
+- Vier Stile: Leuchten (das Objekt kommt aus der Abdunklung zurück, hellt auf und bekommt
+  einen Lichthof), Neon (eine leuchtende Linie zieht den Umriss nach und bleibt zwischen den
+  Beats schwach an), Färben (das Objekt nimmt die Lichtfarbe an) und Springen (es springt
+  kurz nach vorn, mit weichem Schatten). Lichtfarbe aus dem Bild (jedes Objekt in seiner
+  eigenen Farbe), eine eigene Farbe oder Regenbogen.
+- Einstellbar: Aufhellen, Lichthof, Nachglühen, Linienstärke, Sprung, nur Dinge oder nur
+  Flächen, höchstens wie viele Objekte (die größten zuerst). Große Flächen leuchten
+  gedämpft, damit nicht das ganze Bild blitzt; wo zwei Objekte aneinanderstoßen, zieht nur
+  eines die Neon-Linie (Dinge vor Flächen). Bei „Bewegung reduzieren“ leuchtet in der
+  Vorschau nichts.
 - Die Analyse gilt nur bis zum Neuladen der Seite, wie das Bild selbst.
 
 **Video-Export**

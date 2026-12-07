@@ -2,9 +2,11 @@ import type { AudioFrame } from '../audio/analysis';
 import type { CommonValues } from '../layers/common';
 import { layerTypes } from '../layers/registry';
 import type { LayerParams, LayerRenderer, Viewport } from '../layers/types';
-import { css, mix, parseHex } from '../params/color';
+import { css, hslToRgb, mix, parseHex, type Rgb } from '../params/color';
 import type { TimedLine } from '../lyrics/text';
-import type { PictureObjects } from '../objects/detect';
+import { selectObjects, type LitObject } from '../objects/choices';
+import type { Box, PictureObject, PictureObjects } from '../objects/detect';
+import { objectOutline, outranking } from '../objects/edge';
 import { objectLights } from '../objects/light';
 import type { LayerConfig, Scene } from '../scene/scene';
 import { GlStage } from './gl';
@@ -22,6 +24,12 @@ const BLOOM_SCALE = 0.25;
 const OBJECT_FULL_AREA = 0.15;
 // How fast a lit object fades after its beat, like the beat detector's own pulse.
 const OBJECT_PULSE_DECAY = 0.14;
+// A neon outline stays faintly on between its beats, like a sign that is switched on.
+const NEON_IDLE = 0.15;
+const WHITE: Rgb = { r: 255, g: 255, b: 255 };
+const BLACK: Rgb = { r: 0, g: 0, b: 0 };
+// The app's accent colour marks an object in the preview.
+const HIGHLIGHT: Rgb = { r: 245, g: 181, b: 68 };
 // Procedural backgrounds are smooth, so half resolution looks the same at a quarter of the cost.
 const SHADER_SCALE = 0.5;
 // A glitch is a burst of about 0.15 s (decay to the cut-off below), at most 3 per second.
@@ -83,6 +91,11 @@ function supportsCanvasFilter(): boolean {
 export class Renderer {
   /** Disables shake and flash, which are decorative and can be hard to watch. */
   reducedMotion = false;
+  /**
+   * Index of an object found in the background picture to mark, e.g. while the pointer is on
+   * it in a list. Only the preview sets it; export and thumbnails use their own renderers.
+   */
+  highlight: number | null = null;
 
   private readonly main: Surface;
   private layers: Surface;
@@ -98,6 +111,10 @@ export class Renderer {
   private lastFlash = Number.NEGATIVE_INFINITY;
   private objectFlashAt = Number.NEGATIVE_INFINITY;
   private objectFlashes = 0;
+  /** Where the background picture was drawn in this frame, for marking its objects. */
+  private picture: Box | null = null;
+  /** Shared canvas for colouring object sprites; grows to the largest sprite drawn. */
+  private scratch: Surface | null = null;
   private trackTime: number | null = null;
   private glitchAlpha = 0;
   private lastGlitch = Number.NEGATIVE_INFINITY;
@@ -172,6 +189,7 @@ export class Renderer {
     }
     this.drawFlash(scene.effects, frame, time, dt);
     this.drawVignette(scene.effects.vignette);
+    if (this.highlight !== null) this.drawHighlight(scene.background);
   }
 
   private glStage(): GlStage | null {
@@ -191,6 +209,7 @@ export class Renderer {
   private drawBackground(bg: BackgroundSettings, frame: AudioFrame, time: number, dt: number): void {
     const { ctx } = this.main;
     const { width: w, height: h } = this.view;
+    this.picture = null;
     const shader = SHADER_BACKGROUNDS.get(bg.mode);
     if (shader !== undefined && this.drawShaderBackground(bg, shader, frame, dt)) {
       // Drawn by WebGL; without it the shader modes fall back to the radial gradient below.
@@ -267,50 +286,204 @@ export class Renderer {
       ctx.fillRect(0, 0, w, h);
       ctx.globalAlpha = 1;
     }
+    this.picture = { x: (w - dw) / 2, y: (h - dh) / 2, w: dw, h: dh };
     const found = this.assets.objects.get(this.assets.background as ImageBitmap);
     // Like the beat flash, the flashing objects stay still for people who reduce motion.
-    if (found && bg.objectMode !== 'off' && !this.reducedMotion) this.drawObjectLights(bg, frame, time, found, (w - dw) / 2, (h - dh) / 2, dw, dh);
+    if (found && bg.objectMode !== 'off' && !this.reducedMotion) this.drawObjectLights(bg, frame, time, found, this.picture);
+  }
+
+  /** Where a box of the picture (fractions of it) lies on the canvas this frame. */
+  private static place(picture: Box, box: Box): [number, number, number, number] {
+    return [picture.x + box.x * picture.w, picture.y + box.y * picture.h, box.w * picture.w, box.h * picture.h];
   }
 
   /**
-   * Lights the objects found in the background picture with the music: a lit object comes
-   * back from the dimming, brightens beyond it and gets a glow.
+   * Lights the chosen objects of the background picture with the music, in the chosen style.
+   * Each style first brings the object back from the dimming as far as it is lit.
    */
-  private drawObjectLights(bg: BackgroundSettings, frame: AudioFrame, time: number, found: PictureObjects, x: number, y: number, dw: number, dh: number): void {
+  private drawObjectLights(bg: BackgroundSettings, frame: AudioFrame, time: number, found: PictureObjects, picture: Box): void {
     // Beats light objects at most three times a second, held to the same limit as the flash.
     if (frame.beat && time - this.objectFlashAt >= FLASH_MIN_INTERVAL) {
       this.objectFlashAt = time;
       this.objectFlashes++;
     }
+    const lit = selectObjects(found.objects, bg, found.choices);
+    if (lit.length === 0) return;
     const pulse = Math.exp(-Math.max(0, time - this.objectFlashAt) / OBJECT_PULSE_DECAY);
-    const objects = found.objects
-      .filter((object) => (bg.objectKinds === 'things' ? object.thing : bg.objectKinds === 'areas' ? !object.thing : true))
-      .slice(0, bg.objectCount);
     const beat = { beatCount: this.objectFlashes, beatPulse: pulse, bass: frame.bass, mid: frame.mid, treble: frame.treble };
-    const lights = objectLights(bg.objectMode, beat, objects.map((object) => object.area), bg.objectAfterglow);
+    const areas = lit.map((entry) => found.objects[entry.index].area);
+    const reactions = lit.map((entry) => entry.reaction);
+    const lights = objectLights(bg.objectMode, beat, areas, bg.objectAfterglow, { reactions, time, tempo: bg.objectTempo });
     const { ctx } = this.main;
-    objects.forEach((object, i) => {
-      const light = lights[i];
-      if (light < 0.004) return;
-      const { box, glowBox } = object;
-      const place = (b: typeof box) => [x + b.x * dw, y + b.y * dh, b.w * dw, b.h * dh] as const;
-      ctx.globalAlpha = light;
-      ctx.drawImage(object.cutout, ...place(box));
-      // "screen" brightens without blowing bright areas out to white; large areas such as a road
-      // or the sky get less of it, so they shimmer instead of flashing the whole picture.
-      const size = Math.min(1, OBJECT_FULL_AREA / object.area);
-      ctx.globalCompositeOperation = 'screen';
-      if (bg.objectBoost > 0) {
-        ctx.globalAlpha = Math.min(1, light * bg.objectBoost * size);
-        ctx.drawImage(object.cutout, ...place(box));
-      }
-      if (bg.objectGlow > 0) {
-        ctx.globalAlpha = Math.min(1, light * bg.objectGlow * 0.7 * size);
-        ctx.drawImage(object.halo, ...place(glowBox));
-      }
+    lit.forEach((entry, slot) => {
+      const object = found.objects[entry.index];
+      const light = lights[slot];
+      if (light < 0.004 && bg.objectStyle !== 'neon') return;
+      const color = this.lightColor(bg, entry, slot, time);
+      if (bg.objectStyle === 'neon') this.drawNeon(bg, found, entry.index, picture, light, color ?? parseHex(object.tone));
+      else if (bg.objectStyle === 'tint') this.drawTint(bg, object, picture, light, color ?? parseHex(object.tone));
+      else if (bg.objectStyle === 'pop') this.drawPop(bg, object, picture, light, color);
+      else this.drawGlow(bg, object, picture, light, color);
       ctx.globalCompositeOperation = 'source-over';
     });
     ctx.globalAlpha = 1;
+  }
+
+  /** The object's own light colour, the picture's single or rainbow colour; null for its own colours. */
+  private lightColor(bg: BackgroundSettings, entry: LitObject, slot: number, time: number): Rgb | null {
+    if (entry.color) return parseHex(entry.color);
+    if (bg.objectColorMode === 'single') return parseHex(bg.objectColor);
+    // Neighbours far apart on the colour wheel, all slowly turning: the same at the same time.
+    if (bg.objectColorMode === 'rainbow') return hslToRgb(slot * 137.5 + time * 40, 0.9, 0.6);
+    return null;
+  }
+
+  /** The object back from the dimming, `alpha` of the way. */
+  private undim(object: PictureObject, picture: Box, alpha: number): void {
+    if (alpha <= 0) return;
+    const { ctx } = this.main;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = Math.min(1, alpha);
+    ctx.drawImage(object.cutout, ...Renderer.place(picture, object.box));
+  }
+
+  /** Brightens the object and gives it a halo, in its own colours or `color`. */
+  private drawGlow(bg: BackgroundSettings, object: PictureObject, picture: Box, light: number, color: Rgb | null): void {
+    const { ctx } = this.main;
+    this.undim(object, picture, light);
+    // "screen" brightens without blowing bright areas out to white; large areas such as a road
+    // or the sky get less of it, so they shimmer instead of flashing the whole picture.
+    const size = Math.min(1, OBJECT_FULL_AREA / object.area);
+    ctx.globalCompositeOperation = 'screen';
+    if (bg.objectBoost > 0) {
+      ctx.globalAlpha = Math.min(1, light * bg.objectBoost * size);
+      ctx.drawImage(object.cutout, ...Renderer.place(picture, object.box));
+    }
+    if (bg.objectGlow > 0) {
+      ctx.globalAlpha = Math.min(1, light * bg.objectGlow * 0.7 * size);
+      this.drawSprite(object.halo, color, Renderer.place(picture, object.glowBox));
+    }
+  }
+
+  /** A glowing line along the object's edge, faintly on between beats. */
+  private drawNeon(bg: BackgroundSettings, found: PictureObjects, index: number, picture: Box, light: number, color: Rgb): void {
+    const { ctx } = this.main;
+    const object = found.objects[index];
+    this.undim(object, picture, light * Math.min(1, bg.objectBoost));
+    const outline = objectOutline(object, bg.objectLine, outranking(found.objects, index));
+    const shown = Math.max(light, NEON_IDLE);
+    const at = Renderer.place(picture, object.glowBox);
+    // Additive light; the core is paler than the glow, like a tube.
+    ctx.globalCompositeOperation = 'lighter';
+    if (bg.objectGlow > 0) {
+      ctx.globalAlpha = Math.min(1, shown * bg.objectGlow * 0.9);
+      this.drawSprite(outline.glow, color, at);
+    }
+    ctx.globalAlpha = Math.min(1, shown);
+    this.drawSprite(outline.line, mix(color, WHITE, 0.45), at);
+  }
+
+  /** The object takes on the light colour, keeping its own light and shade. */
+  private drawTint(bg: BackgroundSettings, object: PictureObject, picture: Box, light: number, color: Rgb): void {
+    const { ctx } = this.main;
+    this.undim(object, picture, light);
+    const at = Renderer.place(picture, object.box);
+    const size = Math.min(1, OBJECT_FULL_AREA / object.area);
+    ctx.globalCompositeOperation = 'color';
+    ctx.globalAlpha = Math.min(1, light * 0.85);
+    this.drawSprite(object.cutout, color, at);
+    ctx.globalCompositeOperation = 'screen';
+    if (bg.objectBoost > 0) {
+      ctx.globalAlpha = Math.min(1, light * bg.objectBoost * size * 0.5);
+      this.drawSprite(object.cutout, color, at);
+    }
+    if (bg.objectGlow > 0) {
+      ctx.globalAlpha = Math.min(1, light * bg.objectGlow * 0.7 * size);
+      this.drawSprite(object.halo, color, Renderer.place(picture, object.glowBox));
+    }
+  }
+
+  /** The object grows towards the viewer over a soft shadow, then settles back. */
+  private drawPop(bg: BackgroundSettings, object: PictureObject, picture: Box, light: number, color: Rgb | null): void {
+    const { ctx } = this.main;
+    const grow = 1 + bg.objectPop * light;
+    const scaled = (at: [number, number, number, number]): [number, number, number, number] => {
+      const [x, y, w, h] = Renderer.place(picture, object.box);
+      const cx = x + w / 2;
+      const cy = y + h / 2;
+      return [cx + (at[0] - cx) * grow, cy + (at[1] - cy) * grow, at[2] * grow, at[3] * grow];
+    };
+    const body = scaled(Renderer.place(picture, object.box));
+    const halo = scaled(Renderer.place(picture, object.glowBox));
+    // The shadow falls a little below, as if the object rose from the picture.
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = Math.min(0.55, light * 0.7);
+    this.drawSprite(object.halo, BLACK, [halo[0], halo[1] + body[3] * 0.04 * light, halo[2], halo[3]]);
+    // Opaque quickly, so the bigger copy never shows the original through it.
+    ctx.globalAlpha = Math.min(1, 2 * light);
+    ctx.drawImage(object.cutout, ...body);
+    const size = Math.min(1, OBJECT_FULL_AREA / object.area);
+    ctx.globalCompositeOperation = 'screen';
+    if (bg.objectBoost > 0) {
+      ctx.globalAlpha = Math.min(1, light * bg.objectBoost * size * 0.6);
+      ctx.drawImage(object.cutout, ...body);
+    }
+    if (bg.objectGlow > 0) {
+      ctx.globalAlpha = Math.min(1, light * bg.objectGlow * 0.6 * size);
+      this.drawSprite(object.halo, color, halo);
+    }
+  }
+
+  /**
+   * Draws a sprite at `at` with the current alpha and blending; with a colour, its shape filled
+   * with that colour (via the shared scratch canvas, at about the size it is drawn).
+   */
+  private drawSprite(sprite: HTMLCanvasElement, color: Rgb | null, at: readonly [number, number, number, number]): void {
+    const { ctx } = this.main;
+    if (!color) {
+      ctx.drawImage(sprite, ...at);
+      return;
+    }
+    const w = Math.max(1, Math.min(sprite.width, Math.ceil(at[2])));
+    const h = Math.max(1, Math.min(sprite.height, Math.ceil(at[3])));
+    this.scratch ??= createSurface();
+    const scratch = this.scratch;
+    if (scratch.canvas.width < w || scratch.canvas.height < h) {
+      scratch.canvas.width = Math.max(scratch.canvas.width, w);
+      scratch.canvas.height = Math.max(scratch.canvas.height, h);
+    }
+    const s = scratch.ctx;
+    s.globalAlpha = 1;
+    s.globalCompositeOperation = 'source-over';
+    // Scaling samples a pixel beyond the part that is drawn: what an earlier, larger sprite left
+    // there would show as a thin line along the edge.
+    s.clearRect(0, 0, w + 2, h + 2);
+    s.drawImage(sprite, 0, 0, w, h);
+    // "source-atop" keeps the sprite's alpha and only touches where it is: unlike "source-in"
+    // it leaves the rest of the shared canvas alone.
+    s.globalCompositeOperation = 'source-atop';
+    s.fillStyle = css(color);
+    s.fillRect(0, 0, w, h);
+    s.globalCompositeOperation = 'source-over';
+    ctx.drawImage(scratch.canvas, 0, 0, w, h, ...at);
+  }
+
+  /** Marks one object of the background picture (preview only, see `highlight`). */
+  private drawHighlight(bg: BackgroundSettings): void {
+    const picture = this.picture;
+    const image = this.assets.background;
+    const found = image && picture && bg.mode === 'image' ? this.assets.objects.get(image) : undefined;
+    const index = this.highlight ?? -1;
+    const object = found?.objects[index];
+    if (!found || !object || !picture) return;
+    const { ctx } = this.main;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = 'screen';
+    ctx.globalAlpha = 0.35;
+    ctx.drawImage(object.cutout, ...Renderer.place(picture, object.box));
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    this.drawSprite(objectOutline(object, bg.objectLine, outranking(found.objects, index)).line, HIGHLIGHT, Renderer.place(picture, object.glowBox));
   }
 
   private blurredImage(source: ImageBitmap, blur: number): ImageBitmap | HTMLCanvasElement {

@@ -1,5 +1,7 @@
 import { UserFacingError } from '../errors';
 import { modelBase, modelFileAvailable, startWorker } from '../ml/workers';
+import { paletteFromPixels } from '../render/coverColors';
+import type { ObjectChoice } from './choices';
 import { describeCategory } from './labels';
 import { DETECTION_MODEL, DETECTION_SIDE, type DetectedSegment, type DetectionMessage, type DetectionRequest } from './protocol';
 
@@ -17,6 +19,8 @@ export interface PictureObject {
   readonly name: string;
   /** A countable thing (person, car) rather than an area (sky, road). */
   readonly thing: boolean;
+  /** COCO panoptic category id, see labels.ts. */
+  readonly category: number;
   /** Share of the picture it covers, 0..1. */
   readonly area: number;
   readonly box: Box;
@@ -25,11 +29,20 @@ export interface PictureObject {
   /** A blurred copy for the glow, covering `glowBox`. */
   readonly halo: HTMLCanvasElement;
   readonly glowBox: Box;
+  /** The object's shape over `box`: white, its alpha the mask, at the detection size. */
+  readonly matte: HTMLCanvasElement;
+  /** A vivid colour of the object, for lights in the picture's own colours. */
+  readonly tone: string;
 }
 
 /** Everything found in one picture, largest first. */
 export interface PictureObjects {
   readonly objects: readonly PictureObject[];
+  /**
+   * What the user chose per object, by index in `objects`. It lives with the result, as long
+   * as the picture does, so the preview and the export light the same objects.
+   */
+  readonly choices: Map<number, ObjectChoice>;
 }
 
 export interface DetectionProgress {
@@ -47,6 +60,8 @@ const MIN_AREA = 0.002;
 const RENDER_SIDE = 1600;
 // The glow reaches this far around an object, relative to its larger side.
 const GLOW_MARGIN = 0.25;
+// The object's colour is read from a copy this small, like a cover's.
+const TONE_SIDE = 48;
 
 /** Whether the object detection model is deployed on this site. */
 export function detectionAvailable(): Promise<boolean> {
@@ -96,8 +111,21 @@ function canvas(width: number, height: number): [HTMLCanvasElement, CanvasRender
   return [element, ctx];
 }
 
-/** Cuts one object out of the picture and prepares its glow. */
-function prepare(image: ImageBitmap, mask: Uint8Array, width: number, height: number, box: Box): { cutout: HTMLCanvasElement; halo: HTMLCanvasElement; glowBox: Box } {
+/** The most striking colour of a cut-out (transparent pixels do not count). */
+function toneOf(cutout: HTMLCanvasElement): string {
+  const [sample, ctx] = canvas(TONE_SIDE, TONE_SIDE);
+  ctx.drawImage(cutout, 0, 0, sample.width, sample.height);
+  return paletteFromPixels(ctx.getImageData(0, 0, sample.width, sample.height).data).primary;
+}
+
+/** Cuts one object out of the picture and prepares its glow, shape and colour. */
+function prepare(
+  image: ImageBitmap,
+  mask: Uint8Array,
+  width: number,
+  height: number,
+  box: Box,
+): { cutout: HTMLCanvasElement; halo: HTMLCanvasElement; glowBox: Box; matte: HTMLCanvasElement; tone: string } {
   // The mask, cropped to the object, as an alpha image.
   const mx = Math.round(box.x * width);
   const my = Math.round(box.y * height);
@@ -139,7 +167,7 @@ function prepare(image: ImageBitmap, mask: Uint8Array, width: number, height: nu
     w: glowW / image.width,
     h: glowH / image.height,
   };
-  return { cutout, halo, glowBox };
+  return { cutout, halo, glowBox, matte: maskCanvas, tone: toneOf(cutout) };
 }
 
 /** Turns the worker's segments into lit-ready objects, largest first. */
@@ -152,10 +180,12 @@ export function buildObjects(image: ImageBitmap, segments: readonly DetectedSegm
   return {
     objects: found.map(({ segment, bounds }) => ({
       ...describeCategory(segment.category),
+      category: segment.category,
       area: bounds.area,
       box: bounds.box,
       ...prepare(image, segment.mask, width, height, bounds.box),
     })),
+    choices: new Map(),
   };
 }
 
